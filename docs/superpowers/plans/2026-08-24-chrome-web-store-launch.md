@@ -76,6 +76,36 @@ Never silently reroute to the keyless provider instead: that would move the user
 
 Task 7's adapter keeps throwing on `"auto"` — that guard is correct and stays. The resolution happens upstream, in the content script, before the adapter is ever reached.
 
+### D. Spike result (Task 5) — **CONFIRMED**. Proceed with Tasks 6–9 as written.
+
+Measured in Chrome for Testing 149, three fresh sessions, plus a branded-Chrome cross-check.
+
+| Context | `'Translator' in self` |
+|---|---|
+| Control web page | `true` |
+| **Offscreen document** | **`true`** ← the answer |
+
+Per the decision table, page `true` + offscreen `true` = **CONFIRMED**. Playwright never surfaced the offscreen document via `pages()`/`backgroundPages()` (raw CDP reports its target type as `background_page`), so it was reached by `runtime.sendMessage` round-trip — a tooling quirk, not an architectural signal.
+
+**`chrome.offscreen.Reason` includes `WORKERS`**, and `createDocument({reasons:["WORKERS"]})` succeeded, verified by `hasDocument()` and by raw CDP. Task 6 keeps that value.
+
+**The offscreen `create()` error is the design confirming itself:**
+
+```
+NotAllowedError: Requires a user gesture when availability is "downloading" or "downloadable".
+```
+
+Thrown fast and spec-shaped — only a genuinely wired-up API produces that. Its own wording ("when availability is downloading or downloadable") implies no gesture is needed once the state is `available`, which is exactly why Task 9 downloads the pack from the popup and lets the offscreen document use it afterwards.
+
+**Resolved anomaly — do not act on the earlier reading.** The spike measured `'Translator' in self === true` in the Chrome-for-Testing 149 *extension* service worker, contradicting Chrome's docs, and correctly flagged it as needing a branded-Chrome cross-check. That check was run against real Chrome 151 by registering an ordinary page service worker:
+
+```
+page → hasTranslator: true
+service worker (ServiceWorkerGlobalScope) → hasTranslator: false
+```
+
+Branded Chrome behaves as documented. The CfT reading was a quirk of that build, not a reason to drop the offscreen document. **Had it been taken at face value, the tempting "simplification" — calling `Translator` straight from the service worker and deleting Task 6 entirely — would have shipped an extension whose default provider silently fails for every user.**
+
 **Two build outputs exist and have already drifted:** `AITranslate/chrome-dist/` is hand-maintained, `AITranslate/extension/dist/` comes from `build.js`. Task 2 deletes `chrome-dist/` and makes `build.js` the only source of shippable output.
 
 ---
