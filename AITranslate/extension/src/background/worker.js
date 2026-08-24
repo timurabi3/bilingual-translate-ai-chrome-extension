@@ -18,7 +18,19 @@ function setBadge(text) {
   }
 }
 
-browser.runtime.onMessage.addListener(async (msg) => {
+// Messages owned by the offscreen document. The registered listener below
+// must return a synchronous `undefined` for these: `runtime.onMessage`
+// treats a returned Promise as "I will respond to this", and an async
+// function always returns a Promise even on the branch that means to
+// decline. `runtime.sendMessage` delivers to every listener in the
+// extension, so when this worker asks the offscreen document to translate,
+// this same listener also receives that message — if it "handled" it with
+// an eventual `undefined`, it could race the offscreen document's real
+// answer and the caller would see `undefined` instead of a translation. See
+// offscreen.js for the mirror-image rule.
+const OFFSCREEN_OWNED = new Set([MSG.OD_TRANSLATE, MSG.OD_AVAILABILITY]);
+
+async function handleMessage(msg) {
   switch (msg.type) {
     case MSG.TRANSLATE_BLOCKS:
       try {
@@ -44,6 +56,11 @@ browser.runtime.onMessage.addListener(async (msg) => {
     default:
       return { ok: false, error: `Unknown message type: ${msg.type}` };
   }
+}
+
+browser.runtime.onMessage.addListener((msg) => {
+  if (OFFSCREEN_OWNED.has(msg?.type)) return undefined;
+  return handleMessage(msg);
 });
 
 // Keyboard shortcut (Alt+A / ⌥A, rebindable in chrome://extensions/shortcuts).

@@ -19,8 +19,7 @@ const ENTRIES = {
   "content/selection.js": "src/content/selection.js",
   "popup/popup.js": "src/popup/popup.js",
   "settings/settings.js": "src/settings/settings.js",
-  // TODO(Task 6): restore when src/offscreen/ lands
-  // "offscreen/offscreen.js": "src/offscreen/offscreen.js",
+  "offscreen/offscreen.js": "src/offscreen/offscreen.js",
   // TODO(Task 17): restore when src/onboarding/ lands
   // "onboarding/welcome.js": "src/onboarding/welcome.js",
 };
@@ -49,8 +48,7 @@ const STATIC = [
   "settings/settings.html",
   "settings/settings.css",
   "content/content.css",
-  // TODO(Task 6): restore when src/offscreen/ lands
-  // "offscreen/offscreen.html",
+  "offscreen/offscreen.html",
 ];
 for (const rel of STATIC) {
   const dest = path.join(OUT, rel);
