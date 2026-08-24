@@ -1,5 +1,6 @@
 import { PRESETS } from "../presets.js";
 import { MSG } from "../common/messages.js";
+import { el, text, clear } from "../common/dom.js";
 
 // Human labels for the adapter dropdown. The value stays the internal adapter
 // id, the label is what a person actually understands.
@@ -80,7 +81,7 @@ function hint(text) {
 function field(label, value, onInput, type = "text", suggestions = null) {
   const wrap = document.createElement("label");
   wrap.className = "field";
-  wrap.innerHTML = `<span>${label}</span>`;
+  wrap.appendChild(text("span", label));
   const input = document.createElement("input");
   input.type = type;
   input.value = value || "";
@@ -103,7 +104,7 @@ function field(label, value, onInput, type = "text", suggestions = null) {
 function selectField(labelText, options, current, onChange) {
   const wrap = document.createElement("label");
   wrap.className = "field";
-  wrap.innerHTML = `<span>${labelText}</span>`;
+  wrap.appendChild(text("span", labelText));
   const sel = document.createElement("select");
   for (const o of options) {
     const opt = document.createElement("option");
@@ -126,62 +127,66 @@ function modelSuggestionsFor(p) {
 
 function renderList() {
   const ul = document.getElementById("provider-list");
-  ul.innerHTML = "";
+  clear(ul);
   for (const p of settings.providers) {
-    const li = document.createElement("li");
-    li.className = p.id === selectedId ? "selected" : "";
-    li.innerHTML = `
-      <span class="name">${p.name}</span>
-      <span class="badges">${settings.defaultProviderId === p.id ? '<em class="default">default</em>' : ""}</span>
-      <input type="checkbox" ${p.enabled ? "checked" : ""} />`;
-    li.querySelector(".name").onclick = () => {
+    const name = text("span", p.name, { className: "name" });
+    name.onclick = () => {
       selectedId = p.id;
       render();
     };
-    li.querySelector("input").title = "Enable or disable this provider";
-    li.querySelector("input").onchange = async (e) => {
+
+    const badges = el("span", { className: "badges" });
+    if (settings.defaultProviderId === p.id) {
+      badges.appendChild(text("em", "default", { className: "default" }));
+    }
+
+    const box = el("input", {
+      type: "checkbox",
+      checked: !!p.enabled,
+      title: "Enable or disable this provider",
+    });
+    box.onchange = async (e) => {
       p.enabled = e.target.checked;
       await persist();
     };
-    ul.appendChild(li);
+
+    ul.appendChild(el("li", { className: p.id === selectedId ? "selected" : "" }, name, badges, box));
   }
 
   const presetUl = document.getElementById("preset-list");
-  presetUl.innerHTML = "";
+  clear(presetUl);
   for (const preset of PRESETS) {
-    const li = document.createElement("li");
-    li.innerHTML = `<button>+ ${preset.name}</button>`;
-    li.querySelector("button").onclick = async () => {
+    const btn = text("button", `+ ${preset.name}`);
+    btn.onclick = async () => {
       const clone = { ...preset, id: uid(), enabled: true };
       settings.providers.push(clone);
       selectedId = clone.id;
       await persist();
       render();
     };
-    presetUl.appendChild(li);
+    presetUl.appendChild(el("li", {}, btn));
   }
 
   // Auto-translate domains: added via the popup checkbox, removed here.
   const autoUl = document.getElementById("auto-list");
-  autoUl.innerHTML = "";
+  clear(autoUl);
   for (const d of settings.autoTranslateDomains || []) {
-    const li = document.createElement("li");
-    li.innerHTML = `<span class="name">${d}</span><button title="Stop auto-translating this site">✕</button>`;
-    li.querySelector("button").onclick = async () => {
+    const btn = text("button", "✕", { title: "Stop auto-translating this site" });
+    btn.onclick = async () => {
       settings.autoTranslateDomains = (settings.autoTranslateDomains || []).filter((x) => x !== d);
       await persist();
       renderList();
     };
-    autoUl.appendChild(li);
+    autoUl.appendChild(el("li", {}, text("span", d, { className: "name" }), btn));
   }
 }
 
 function renderDetail() {
   const host = document.getElementById("detail");
-  host.innerHTML = "";
+  clear(host);
   const p = settings.providers.find((x) => x.id === selectedId);
   if (!p) {
-    host.innerHTML = '<p class="empty">Select a provider to edit.</p>';
+    host.appendChild(text("p", "Select a provider to edit.", { className: "empty" }));
     return;
   }
 
