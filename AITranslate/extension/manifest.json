@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bilingual Translate",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Free, open-source bilingual inline page translation. Bring your own API key for any provider, or use the free default.",
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": ["<all_urls>"],

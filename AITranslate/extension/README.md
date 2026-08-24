@@ -36,10 +36,11 @@ self-contained IIFE and rewrites the manifest, so it loads in Safari. The source
 ES-modules (and is unit-tested as such); only the shipped `dist/` is bundled.
 
 ### Chrome
-The same `dist/` output runs in Chrome. The build injects
+`npm run build:chrome` produces `dist/chrome/`, the same shape as the Safari bundle
+but with a per-target manifest. The build injects
 `globalThis.browser ??= globalThis.chrome;` as a banner into every bundle, because
-Chrome (unlike Safari/Firefox) has no `browser` global. Load `dist/` as an unpacked
-extension via `chrome://extensions` → Developer mode → Load unpacked. See
+Chrome (unlike Safari/Firefox) has no `browser` global. Load `dist/chrome/` as an
+unpacked extension via `chrome://extensions` → Developer mode → Load unpacked. See
 `../CHROME.md` in the project root for the full runbook and the automated E2E test
 (`../e2e/chrome-e2e.mjs`).
 

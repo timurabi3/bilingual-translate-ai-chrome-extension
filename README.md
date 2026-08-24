@@ -48,9 +48,11 @@ Nothing phones home. No accounts, no tracking, no telemetry, no "Pro" badge.
 ## Install (Chrome)
 
 1. Clone or download the repo.
-2. Open `chrome://extensions`, turn on Developer mode, click **Load unpacked**.
-3. Pick the `chrome-dist/` folder.
-4. Click the extension icon, choose your languages, hit **Translate**.
+2. Build it: `cd AITranslate/extension && npm install && npm run build:chrome`. This
+   produces `AITranslate/extension/dist/chrome/`.
+3. Open `chrome://extensions`, turn on Developer mode, click **Load unpacked**.
+4. Pick the `AITranslate/extension/dist/chrome/` folder.
+5. Click the extension icon, choose your languages, hit **Translate**.
 
 The settings page (right-click the icon → Options, or the gear in the popup) is where
 you add providers and keys.
@@ -65,14 +67,16 @@ Safari requires a native app shell around web extensions, which you generate wit
 ## Develop
 
 ```bash
-npm install        # in extension/
-npm test           # 54 unit tests, pure logic, no browser needed
-npm run build      # esbuild → dist/ (bundles + browser shim)
+npm install             # in AITranslate/extension/
+npm test                # unit tests, pure logic, no browser needed
+npm run build:chrome    # esbuild → dist/chrome/ (bundles + browser shim)
+npm run build:safari    # esbuild → dist/safari/
 ```
 
-`chrome-dist/` is the same output, ready to load. `e2e/chrome-e2e.mjs` launches
-Chrome for Testing with the extension loaded, translates a test page and checks the
-result, so you can prove the build works before shipping it.
+`AITranslate/extension/dist/chrome/` is the same output the Chrome Web Store build
+uses, ready to load unpacked. `e2e/chrome-e2e.mjs` launches Chrome for Testing with
+the extension loaded, translates a test page and checks the result, so you can prove
+the build works before shipping it.
 
 ## Why the browser shim
 

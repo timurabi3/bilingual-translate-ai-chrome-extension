@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const EXT = path.resolve(__dirname, "../chrome-dist");
+const EXT = path.resolve(__dirname, "../extension/dist/chrome");
 const SCREENSHOT_DIR = path.join(__dirname, "screenshots");
 const PROFILE_DIR = path.join(__dirname, ".profile-e2e");
 const PORT = 8741;
