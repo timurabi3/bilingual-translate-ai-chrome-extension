@@ -33,6 +33,49 @@
 
 **Architecture consequence:** translation requests keep flowing content script → service worker → dispatcher → adapter. The `on-device` adapter is a thin proxy that forwards to an offscreen document over `runtime.sendMessage`. Task 5 is a spike that must prove this before Tasks 6–9 are built on it.
 
+---
+
+## Amendments — measured findings, 2026-08-24
+
+These come from probing the **user's real branded Chrome 151.0.7922.170** (a throwaway profile, driven over CDP), not from documentation. They override anything above that contradicts them.
+
+### A. The Translator API works, and downloads its model on demand
+
+On a fresh profile, from an ordinary `https://` page:
+
+```
+hasTranslator:       true
+hasLanguageDetector: true
+avail_en_de:  downloadable      avail_zh_de:  downloadable
+avail_en_ja:  downloadable      avail_de_en:  downloadable
+create() + translate("Hello world, this is a test.")
+  → "Hallo Welt, das ist ein Test."
+```
+
+`create()` succeeded from `downloadable` state and produced correct German. So the API is live, the model self-downloads on first use, and the whole premise of Phase 2 is sound in the browser this will actually ship to.
+
+### B. `LanguageDetector` is exposed but its model is NOT available — do not build on it
+
+```
+LanguageDetector.availability()  → "unavailable"
+LanguageDetector.create()        → NotSupportedError: Model not available
+```
+
+The global exists, which makes it look usable; it is not. **Do not use `LanguageDetector` to resolve the source language.** Recorded so nobody rediscovers this the expensive way.
+
+### C. BLOCKER introduced by Task 8 — `sourceLang: "auto"` versus the on-device default
+
+`DEFAULT_SETTINGS.sourceLang` is `"auto"`, and Task 8 makes `on-device` the default provider. But `Translator.availability()`/`create()` require concrete BCP 47 codes, and Task 7's adapter throws on `"auto"`. **A fresh install would therefore fail on the very first translate.** Finding B rules out the obvious fix.
+
+**Resolution — implement in Task 7, surfaced in Task 9:** resolve `"auto"` in this order.
+
+1. **The page's own declaration.** The content script reads `document.documentElement.lang`, normalises it to a bare subtag (`zh-CN` → `zh`), and sends it as `sourceLang`. Most real pages declare this — the project's own E2E fixture is `<html lang="zh">`.
+2. **Fall back to the popup prompt** already specified in Task 9 when the page declares nothing usable, asking the user to pick a source language.
+
+Never silently reroute to the keyless provider instead: that would move the user's page text off-device without their knowledge, which is exactly the property the on-device default exists to provide.
+
+Task 7's adapter keeps throwing on `"auto"` — that guard is correct and stays. The resolution happens upstream, in the content script, before the adapter is ever reached.
+
 **Two build outputs exist and have already drifted:** `AITranslate/chrome-dist/` is hand-maintained, `AITranslate/extension/dist/` comes from `build.js`. Task 2 deletes `chrome-dist/` and makes `build.js` the only source of shippable output.
 
 ---
