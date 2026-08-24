@@ -293,6 +293,7 @@ git commit -m "fix(manifest): drop unused scripting and redundant activeTab perm
 
 ```js
 // AITranslate/extension/tests/common/dom.test.js
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
 import { el, text } from "../../src/common/dom.js";
 
@@ -359,7 +360,7 @@ export function text(tag, value, props = {}) {
   return node;
 }
 
-/** Remove all children without touching innerHTML. */
+/** Remove all children without parsing or replacing markup. */
 export function clear(node) {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
