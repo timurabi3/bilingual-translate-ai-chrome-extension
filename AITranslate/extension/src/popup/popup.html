@@ -4,8 +4,8 @@
 <body>
   <header class="appbar">
     <img class="logo" src="../icons/icon-64.png" alt="Bilingual Translate" />
-    <span class="title">Bilingual Translate</span>
-    <span class="free-pill">Free · No Pro</span>
+    <span class="title" data-i18n="extName">Bilingual Translate</span>
+    <span class="free-pill" data-i18n="popupFreePill">Free · No Pro</span>
   </header>
 
   <section class="card langs">
@@ -17,7 +17,7 @@
   <section class="card service">
     <span class="service-icon">🌐</span>
     <div class="service-body">
-      <span class="service-label">Service</span>
+      <span class="service-label" data-i18n="popupServiceLabel">Service</span>
       <select id="provider" class="provider"></select>
     </div>
   </section>
@@ -25,31 +25,31 @@
   <section class="card auto-card">
     <label class="auto-row" id="auto-row">
       <input type="checkbox" id="auto-site" />
-      <span>Always translate this site</span>
+      <span data-i18n="popupAutoSite">Always translate this site</span>
     </label>
   </section>
 
   <button id="translate" class="translate">
-    <span>Translate</span>
+    <span data-i18n="popupTranslate">Translate</span>
     <kbd>⌥A</kbd>
   </button>
 
   <div class="modes" role="group" aria-label="Display mode">
-    <button data-mode="bilingual" class="active">Bilingual</button>
-    <button data-mode="original">Original</button>
-    <button data-mode="translation">Translation</button>
+    <button data-mode="bilingual" class="active" data-i18n="modeBilingual">Bilingual</button>
+    <button data-mode="original" data-i18n="modeOriginal">Original</button>
+    <button data-mode="translation" data-i18n="modeTranslation">Translation</button>
   </div>
 
   <div id="pack" hidden>
     <p id="pack-msg"></p>
-    <button id="pack-btn" type="button">Download language pack</button>
+    <button id="pack-btn" type="button" data-i18n="packDownload">Download language pack</button>
     <progress id="pack-progress" max="100" value="0" hidden></progress>
   </div>
 
   <p id="status" class="status" hidden></p>
 
   <footer class="footer">
-    <a id="open-settings" href="#"><span class="gear">⚙</span> Settings</a>
+    <a id="open-settings" href="#"><span class="gear">⚙</span> <span data-i18n="popupSettingsLink">Settings</span></a>
     <span class="version">v0.2.0</span>
   </footer>
 

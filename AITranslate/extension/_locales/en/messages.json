@@ -1,0 +1,39 @@
+{
+  "extName": { "message": "Bilingual Translate" },
+  "extDescription": { "message": "Free, open-source bilingual inline page translation. On-device by default, or bring your own API key for any provider." },
+  "actionTitle": { "message": "Bilingual Translate" },
+  "cmdTranslate": { "message": "Translate the current page" },
+
+  "popupTranslate": { "message": "Translate" },
+  "popupSource": { "message": "From" },
+  "popupTarget": { "message": "To" },
+  "popupProvider": { "message": "Provider" },
+  "popupAutoSite": { "message": "Always translate this site" },
+  "modeBilingual": { "message": "Bilingual" },
+  "modeOriginal": { "message": "Original" },
+  "modeTranslation": { "message": "Translation" },
+  "packDownload": { "message": "Download language pack" },
+  "packPrompt": { "message": "Download the $SRC$ → $TGT$ language pack to translate on your device.", "placeholders": { "src": { "content": "$1" }, "tgt": { "content": "$2" } } },
+  "packDownloading": { "message": "Downloading…" },
+
+  "settingsTitle": { "message": "Settings" },
+  "settingsProviders": { "message": "Providers" },
+  "settingsAddPreset": { "message": "Add a provider" },
+  "settingsAutoSites": { "message": "Auto-translate sites" },
+  "settingsTest": { "message": "Test" },
+  "settingsSave": { "message": "Save" },
+
+  "popupFreePill": { "message": "Free · No Pro" },
+  "popupServiceLabel": { "message": "Service" },
+  "popupSettingsLink": { "message": "Settings" },
+
+  "settingsFreePill": { "message": "Free · Open source · No Pro" },
+  "settingsNavTranslation": { "message": "Translation services" },
+  "settingsAsideNote": { "message": "Bring your own API key for any provider — or use the free default. No account, no upgrade, no gating." },
+  "settingsAddCustom": { "message": "+ Custom" },
+  "settingsPresetsHeader": { "message": "Add from presets" },
+  "settingsExportConfig": { "message": "Export config" },
+  "settingsImportConfig": { "message": "Import config" },
+  "settingsIncludeKeys": { "message": "include API keys" },
+  "settingsSelectProvider": { "message": "Select a provider to edit its settings." }
+}

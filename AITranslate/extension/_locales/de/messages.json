@@ -1,0 +1,39 @@
+{
+  "extName": { "message": "Bilingual Translate" },
+  "extDescription": { "message": "Kostenlose Open-Source-Erweiterung für zweisprachige Inline-Übersetzung von Webseiten. Standardmäßig auf dem Gerät, oder verwenden Sie Ihren eigenen API-Schlüssel für einen beliebigen Anbieter." },
+  "actionTitle": { "message": "Bilingual Translate" },
+  "cmdTranslate": { "message": "Die aktuelle Seite übersetzen" },
+
+  "popupTranslate": { "message": "Übersetzen" },
+  "popupSource": { "message": "Von" },
+  "popupTarget": { "message": "Nach" },
+  "popupProvider": { "message": "Anbieter" },
+  "popupAutoSite": { "message": "Diese Website immer übersetzen" },
+  "modeBilingual": { "message": "Zweisprachig" },
+  "modeOriginal": { "message": "Original" },
+  "modeTranslation": { "message": "Übersetzung" },
+  "packDownload": { "message": "Sprachpaket herunterladen" },
+  "packPrompt": { "message": "Laden Sie das Sprachpaket $SRC$ → $TGT$ herunter, um auf Ihrem Gerät zu übersetzen.", "placeholders": { "src": { "content": "$1" }, "tgt": { "content": "$2" } } },
+  "packDownloading": { "message": "Wird heruntergeladen…" },
+
+  "settingsTitle": { "message": "Einstellungen" },
+  "settingsProviders": { "message": "Anbieter" },
+  "settingsAddPreset": { "message": "Anbieter hinzufügen" },
+  "settingsAutoSites": { "message": "Websites mit automatischer Übersetzung" },
+  "settingsTest": { "message": "Testen" },
+  "settingsSave": { "message": "Speichern" },
+
+  "popupFreePill": { "message": "Kostenlos · Kein Pro" },
+  "popupServiceLabel": { "message": "Dienst" },
+  "popupSettingsLink": { "message": "Einstellungen" },
+
+  "settingsFreePill": { "message": "Kostenlos · Open Source · Kein Pro" },
+  "settingsNavTranslation": { "message": "Übersetzungsdienste" },
+  "settingsAsideNote": { "message": "Bringen Sie Ihren eigenen API-Schlüssel für einen beliebigen Anbieter mit — oder nutzen Sie die kostenlose Standardeinstellung. Kein Konto, kein Upgrade, keine Einschränkungen." },
+  "settingsAddCustom": { "message": "+ Benutzerdefiniert" },
+  "settingsPresetsHeader": { "message": "Aus Vorlagen hinzufügen" },
+  "settingsExportConfig": { "message": "Konfiguration exportieren" },
+  "settingsImportConfig": { "message": "Konfiguration importieren" },
+  "settingsIncludeKeys": { "message": "API-Schlüssel einschließen" },
+  "settingsSelectProvider": { "message": "Wählen Sie einen Anbieter aus, um seine Einstellungen zu bearbeiten." }
+}

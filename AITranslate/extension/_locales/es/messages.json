@@ -1,0 +1,39 @@
+{
+  "extName": { "message": "Bilingual Translate" },
+  "extDescription": { "message": "Traducción bilingüe de páginas en línea, gratuita y de código abierto. Traducción en el dispositivo de forma predeterminada, o utiliza tu propia clave de API con cualquier proveedor." },
+  "actionTitle": { "message": "Bilingual Translate" },
+  "cmdTranslate": { "message": "Traducir la página actual" },
+
+  "popupTranslate": { "message": "Traducir" },
+  "popupSource": { "message": "De" },
+  "popupTarget": { "message": "A" },
+  "popupProvider": { "message": "Proveedor" },
+  "popupAutoSite": { "message": "Traducir siempre este sitio" },
+  "modeBilingual": { "message": "Bilingüe" },
+  "modeOriginal": { "message": "Original" },
+  "modeTranslation": { "message": "Traducción" },
+  "packDownload": { "message": "Descargar paquete de idioma" },
+  "packPrompt": { "message": "Descarga el paquete de idioma $SRC$ → $TGT$ para traducir en tu dispositivo.", "placeholders": { "src": { "content": "$1" }, "tgt": { "content": "$2" } } },
+  "packDownloading": { "message": "Descargando…" },
+
+  "settingsTitle": { "message": "Configuración" },
+  "settingsProviders": { "message": "Proveedores" },
+  "settingsAddPreset": { "message": "Añadir un proveedor" },
+  "settingsAutoSites": { "message": "Sitios de traducción automática" },
+  "settingsTest": { "message": "Probar" },
+  "settingsSave": { "message": "Guardar" },
+
+  "popupFreePill": { "message": "Gratis · Sin versión Pro" },
+  "popupServiceLabel": { "message": "Servicio" },
+  "popupSettingsLink": { "message": "Configuración" },
+
+  "settingsFreePill": { "message": "Gratis · Código abierto · Sin versión Pro" },
+  "settingsNavTranslation": { "message": "Servicios de traducción" },
+  "settingsAsideNote": { "message": "Usa tu propia clave de API con cualquier proveedor, o utiliza la opción gratuita predeterminada. Sin cuenta, sin actualizaciones de pago, sin restricciones." },
+  "settingsAddCustom": { "message": "+ Personalizado" },
+  "settingsPresetsHeader": { "message": "Añadir desde plantillas predefinidas" },
+  "settingsExportConfig": { "message": "Exportar configuración" },
+  "settingsImportConfig": { "message": "Importar configuración" },
+  "settingsIncludeKeys": { "message": "incluir claves de API" },
+  "settingsSelectProvider": { "message": "Selecciona un proveedor para editar su configuración." }
+}

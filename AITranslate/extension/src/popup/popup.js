@@ -33,6 +33,15 @@ async function sendToActiveTab(message) {
   await browser.tabs.sendMessage(tab.id, message);
 }
 
+// Replace [data-i18n] text with the localised message; the inline English
+// text stays as the fallback if a key is ever missing.
+function localise() {
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    const msg = browser.i18n.getMessage(node.dataset.i18n);
+    if (msg) node.textContent = msg;
+  }
+}
+
 // The Translator API needs user activation to fetch a language pack, and the
 // popup is the only extension context that reliably has it. Packs are
 // browser-level, so downloading here unlocks the offscreen document too.
@@ -105,6 +114,7 @@ async function refreshPackState(sourceLang, targetLang) {
 }
 
 async function init() {
+  localise();
   const sourceSel = document.getElementById("source");
   const targetSel = document.getElementById("target");
   const provSel = document.getElementById("provider");

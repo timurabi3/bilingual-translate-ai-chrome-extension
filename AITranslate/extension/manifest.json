@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Bilingual Translate",
+  "name": "__MSG_extName__",
   "version": "1.0.0",
-  "description": "Free, open-source bilingual inline page translation. Bring your own API key for any provider, or use the free default.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "permissions": ["storage", "offscreen"],
   "host_permissions": ["<all_urls>"],
   "icons": {
@@ -18,7 +19,7 @@
   "background": { "service_worker": "src/background/worker.js", "type": "module" },
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "Bilingual Translate",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -29,7 +30,7 @@
   "commands": {
     "translate-page": {
       "suggested_key": { "default": "Alt+A", "mac": "Alt+A" },
-      "description": "Translate the current page"
+      "description": "__MSG_cmdTranslate__"
     }
   },
   "content_scripts": [

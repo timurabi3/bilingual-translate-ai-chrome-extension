@@ -71,6 +71,15 @@ function uid() {
   return "p_" + Math.random().toString(36).slice(2, 9);
 }
 
+// Replace [data-i18n] text with the localised message; the inline English
+// text stays as the fallback if a key is ever missing.
+function localise() {
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    const msg = browser.i18n.getMessage(node.dataset.i18n);
+    if (msg) node.textContent = msg;
+  }
+}
+
 function hint(text) {
   const p = document.createElement("p");
   p.className = "hint";
@@ -360,7 +369,12 @@ document.getElementById("import-config").onchange = async (e) => {
   e.target.value = "";
 };
 
+// settings.js has no init() function — this IIFE is the file's real entry
+// point (the point where the page actually loads settings and renders),
+// so localise() runs as its first statement, mirroring popup.js's
+// `async function init() { localise(); ... }`.
 (async () => {
+  localise();
   await load();
   render();
 })();

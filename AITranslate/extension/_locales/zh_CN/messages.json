@@ -1,0 +1,39 @@
+{
+  "extName": { "message": "Bilingual Translate" },
+  "extDescription": { "message": "免费的开源双语网页内嵌翻译工具。默认使用设备端翻译，也可使用您自己的 API 密钥接入任意服务商。" },
+  "actionTitle": { "message": "Bilingual Translate" },
+  "cmdTranslate": { "message": "翻译当前页面" },
+
+  "popupTranslate": { "message": "翻译" },
+  "popupSource": { "message": "从" },
+  "popupTarget": { "message": "到" },
+  "popupProvider": { "message": "服务商" },
+  "popupAutoSite": { "message": "始终翻译此网站" },
+  "modeBilingual": { "message": "双语" },
+  "modeOriginal": { "message": "原文" },
+  "modeTranslation": { "message": "译文" },
+  "packDownload": { "message": "下载语言包" },
+  "packPrompt": { "message": "下载 $SRC$ → $TGT$ 语言包，即可在您的设备上进行翻译。", "placeholders": { "src": { "content": "$1" }, "tgt": { "content": "$2" } } },
+  "packDownloading": { "message": "正在下载…" },
+
+  "settingsTitle": { "message": "设置" },
+  "settingsProviders": { "message": "服务商" },
+  "settingsAddPreset": { "message": "添加服务商" },
+  "settingsAutoSites": { "message": "自动翻译的网站" },
+  "settingsTest": { "message": "测试" },
+  "settingsSave": { "message": "保存" },
+
+  "popupFreePill": { "message": "免费 · 无付费版" },
+  "popupServiceLabel": { "message": "服务" },
+  "popupSettingsLink": { "message": "设置" },
+
+  "settingsFreePill": { "message": "免费 · 开源 · 无付费版" },
+  "settingsNavTranslation": { "message": "翻译服务" },
+  "settingsAsideNote": { "message": "可为任意服务商填入您自己的 API 密钥，也可直接使用免费的默认设置。无需账户，无需升级，没有功能限制。" },
+  "settingsAddCustom": { "message": "+ 自定义" },
+  "settingsPresetsHeader": { "message": "从预设中添加" },
+  "settingsExportConfig": { "message": "导出配置" },
+  "settingsImportConfig": { "message": "导入配置" },
+  "settingsIncludeKeys": { "message": "包含 API 密钥" },
+  "settingsSelectProvider": { "message": "请选择一个服务商以编辑其设置。" }
+}

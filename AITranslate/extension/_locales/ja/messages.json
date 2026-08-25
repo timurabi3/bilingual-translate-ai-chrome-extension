@@ -1,0 +1,39 @@
+{
+  "extName": { "message": "Bilingual Translate" },
+  "extDescription": { "message": "無料のオープンソース・バイリンガルページ内翻訳。デフォルトはオンデバイス翻訳、または好みのプロバイダーの API キーを使用できます。" },
+  "actionTitle": { "message": "Bilingual Translate" },
+  "cmdTranslate": { "message": "現在のページを翻訳" },
+
+  "popupTranslate": { "message": "翻訳" },
+  "popupSource": { "message": "翻訳元" },
+  "popupTarget": { "message": "翻訳先" },
+  "popupProvider": { "message": "プロバイダー" },
+  "popupAutoSite": { "message": "このサイトを常に翻訳する" },
+  "modeBilingual": { "message": "バイリンガル" },
+  "modeOriginal": { "message": "原文" },
+  "modeTranslation": { "message": "訳文" },
+  "packDownload": { "message": "言語パックをダウンロード" },
+  "packPrompt": { "message": "$SRC$ → $TGT$ の言語パックをダウンロードすると、デバイス上で翻訳できます。", "placeholders": { "src": { "content": "$1" }, "tgt": { "content": "$2" } } },
+  "packDownloading": { "message": "ダウンロード中…" },
+
+  "settingsTitle": { "message": "設定" },
+  "settingsProviders": { "message": "プロバイダー" },
+  "settingsAddPreset": { "message": "プロバイダーを追加" },
+  "settingsAutoSites": { "message": "自動翻訳するサイト" },
+  "settingsTest": { "message": "テスト" },
+  "settingsSave": { "message": "保存" },
+
+  "popupFreePill": { "message": "無料 · Pro版なし" },
+  "popupServiceLabel": { "message": "サービス" },
+  "popupSettingsLink": { "message": "設定" },
+
+  "settingsFreePill": { "message": "無料 · オープンソース · Pro版なし" },
+  "settingsNavTranslation": { "message": "翻訳サービス" },
+  "settingsAsideNote": { "message": "お好みのプロバイダーに自分の API キーを設定することも、無料のデフォルト設定をそのまま使うこともできます。アカウント登録も、アップグレードも、機能制限もありません。" },
+  "settingsAddCustom": { "message": "+ カスタム" },
+  "settingsPresetsHeader": { "message": "プリセットから追加" },
+  "settingsExportConfig": { "message": "設定をエクスポート" },
+  "settingsImportConfig": { "message": "設定をインポート" },
+  "settingsIncludeKeys": { "message": "API キーを含める" },
+  "settingsSelectProvider": { "message": "プロバイダーを選択すると、その設定を編集できます。" }
+}

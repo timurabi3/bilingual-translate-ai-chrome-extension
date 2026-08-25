@@ -7,33 +7,33 @@
       <div class="brand">
         <img class="logo" src="../icons/icon-96.png" alt="Bilingual Translate" />
         <div>
-          <h1>Bilingual Translate</h1>
-          <span class="free-pill">Free · Open source · No Pro</span>
+          <h1 data-i18n="extName">Bilingual Translate</h1>
+          <span class="free-pill" data-i18n="settingsFreePill">Free · Open source · No Pro</span>
         </div>
       </div>
-      <nav><a class="active"><span class="dot"></span>Translation services</a></nav>
-      <p class="aside-note">Bring your own API key for any provider — or use the free default. No account, no upgrade, no gating.</p>
+      <nav><a class="active"><span class="dot"></span><span data-i18n="settingsNavTranslation">Translation services</span></a></nav>
+      <p class="aside-note" data-i18n="settingsAsideNote">Bring your own API key for any provider — or use the free default. No account, no upgrade, no gating.</p>
     </aside>
 
     <main>
       <div class="list">
         <div class="list-header">
-          <h2>Providers</h2>
-          <button id="add-custom" class="ghost">+ Custom</button>
+          <h2 data-i18n="settingsProviders">Providers</h2>
+          <button id="add-custom" class="ghost" data-i18n="settingsAddCustom">+ Custom</button>
         </div>
         <ul id="provider-list"></ul>
-        <h3>Add from presets</h3>
+        <h3 data-i18n="settingsPresetsHeader">Add from presets</h3>
         <ul id="preset-list" class="presets"></ul>
-        <h3>Auto-translate sites</h3>
+        <h3 data-i18n="settingsAutoSites">Auto-translate sites</h3>
         <ul id="auto-list"></ul>
         <div class="io-row">
-          <button id="export-config" class="ghost">Export config</button>
-          <label class="ghost file-btn" for="import-config">Import config</label>
+          <button id="export-config" class="ghost" data-i18n="settingsExportConfig">Export config</button>
+          <label class="ghost file-btn" for="import-config" data-i18n="settingsImportConfig">Import config</label>
           <input type="file" id="import-config" accept=".json,application/json" hidden />
-          <label class="keys-include"><input type="checkbox" id="export-keys" checked /> include API keys</label>
+          <label class="keys-include"><input type="checkbox" id="export-keys" checked /> <span data-i18n="settingsIncludeKeys">include API keys</span></label>
         </div>
       </div>
-      <div class="detail" id="detail"><p class="empty">Select a provider to edit its settings.</p></div>
+      <div class="detail" id="detail"><p class="empty" data-i18n="settingsSelectProvider">Select a provider to edit its settings.</p></div>
     </main>
   </div>
   <script type="module" src="settings.js"></script>
