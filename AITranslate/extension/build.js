@@ -20,8 +20,7 @@ const ENTRIES = {
   "popup/popup.js": "src/popup/popup.js",
   "settings/settings.js": "src/settings/settings.js",
   "offscreen/offscreen.js": "src/offscreen/offscreen.js",
-  // TODO(Task 17): restore when src/onboarding/ lands
-  // "onboarding/welcome.js": "src/onboarding/welcome.js",
+  "onboarding/welcome.js": "src/onboarding/welcome.js",
 };
 
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -49,6 +48,8 @@ const STATIC = [
   "settings/settings.css",
   "content/content.css",
   "offscreen/offscreen.html",
+  "onboarding/welcome.html",
+  "onboarding/welcome.css",
 ];
 for (const rel of STATIC) {
   const dest = path.join(OUT, rel);

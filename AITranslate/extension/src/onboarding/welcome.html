@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Welcome to Bilingual Translate</title>
+  <link rel="stylesheet" href="welcome.css" />
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <img class="logo" src="../icons/icon-128.png" alt="Bilingual Translate" />
+      <h1 data-i18n="extName">Bilingual Translate</h1>
+      <p class="tagline" data-i18n="onboardingTagline">Read any page in two languages at once — free, private, on your device.</p>
+    </header>
+
+    <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1">
+      <span class="dot active" data-step="0"></span>
+      <span class="dot" data-step="1"></span>
+      <span class="dot" data-step="2"></span>
+    </div>
+
+    <section class="card step" id="step-0">
+      <h2 data-i18n="onboardingStep1Title">1. Choose your languages</h2>
+      <p class="step-intro" data-i18n="onboardingStep1Intro">Pick the language pages are usually written in, and the language you want them translated to. You can change this anytime from the toolbar popup.</p>
+      <div class="langs">
+        <label class="lang-field">
+          <span data-i18n="onboardingSourceLabel">I read pages in</span>
+          <select id="source" class="lang"></select>
+        </label>
+        <button id="swap" class="swap" type="button" title="Swap languages" aria-label="Swap languages">⇄</button>
+        <label class="lang-field">
+          <span data-i18n="onboardingTargetLabel">Translate to</span>
+          <select id="target" class="lang"></select>
+        </label>
+      </div>
+    </section>
+
+    <section class="card step" id="step-1" hidden>
+      <h2 data-i18n="onboardingStep2Title">2. Download your language pack</h2>
+      <p class="step-intro" data-i18n="onboardingStep2Intro">Bilingual Translate can translate right on your device by default — nothing leaves your computer, and it keeps working offline once downloaded.</p>
+
+      <div id="pack" hidden>
+        <p id="pack-msg"></p>
+        <button id="pack-btn" type="button" data-i18n="packDownload">Download language pack</button>
+        <progress id="pack-progress" max="100" value="0" hidden></progress>
+      </div>
+      <p id="pack-ready" class="note note-ready" hidden data-i18n="onboardingPackReady">✓ This language pair is downloaded and ready — translation happens on your device.</p>
+      <p id="pack-skip" class="note" hidden data-i18n="onboardingPackSkip">On-device translation isn't available for this browser or language pair — no problem, Bilingual Translate already works with a free online provider. You can switch anytime in Settings.</p>
+    </section>
+
+    <section class="card step" id="step-2" hidden>
+      <h2 data-i18n="onboardingStep3Title">3. How to translate a page</h2>
+      <ul class="howto">
+        <li>
+          <span class="howto-icon" aria-hidden="true">🧩</span>
+          <div>
+            <strong data-i18n="onboardingHow1Title">Toolbar button</strong>
+            <p data-i18n="onboardingHow1Body">Click the Bilingual Translate icon in your toolbar, then press Translate.</p>
+          </div>
+        </li>
+        <li>
+          <span class="howto-icon" aria-hidden="true">⌨️</span>
+          <div>
+            <strong data-i18n="onboardingHow2Title">Keyboard shortcut</strong>
+            <p data-i18n="onboardingHow2Body">Press <kbd>Alt</kbd>+<kbd>A</kbd> (⌥A) on any page — no clicking required.</p>
+          </div>
+        </li>
+        <li>
+          <span class="howto-icon" aria-hidden="true">🖱️</span>
+          <div>
+            <strong data-i18n="onboardingHow3Title">Select any text</strong>
+            <p data-i18n="onboardingHow3Body">Highlight a sentence or word on any page to see an instant translation tooltip.</p>
+          </div>
+        </li>
+      </ul>
+      <p class="settings-note">
+        <span data-i18n="onboardingApiKeyIntro">Prefer your own API key — OpenAI, Anthropic, DeepL, and more?</span>
+        <a href="#" id="open-settings" data-i18n="onboardingApiKeyLink">Open Settings</a>
+      </p>
+    </section>
+
+    <footer class="nav">
+      <button id="back" class="ghost" type="button" hidden data-i18n="onboardingBack">Back</button>
+      <button id="next" class="primary" type="button" data-i18n="onboardingNext">Next</button>
+      <button id="finish" class="primary" type="button" hidden data-i18n="onboardingFinish">Start translating</button>
+    </footer>
+  </main>
+  <script type="module" src="welcome.js"></script>
+</body>
+</html>

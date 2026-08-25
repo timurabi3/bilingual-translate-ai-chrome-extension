@@ -78,3 +78,10 @@ if (browser.commands?.onCommand) {
     }
   });
 }
+
+// First run: show the welcome page so the user picks languages and downloads
+// the on-device language pack before hitting a confusing empty state.
+browser.runtime.onInstalled.addListener(async (details) => {
+  if (details.reason !== "install") return;
+  await browser.tabs.create({ url: browser.runtime.getURL("onboarding/welcome.html") });
+});
