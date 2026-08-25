@@ -111,6 +111,17 @@ body {
 .auto-row input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 .auto-row.disabled { opacity: .45; pointer-events: none; }
 
+/* On-device language-pack download prompt */
+#pack {
+  margin: 8px 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.1);
+  font-size: 12px;
+}
+#pack-msg { margin: 0 0 6px; }
+#pack progress { width: 100%; margin-top: 6px; }
+
 /* Inline error/status line */
 .status { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #ff9d9d; }
 

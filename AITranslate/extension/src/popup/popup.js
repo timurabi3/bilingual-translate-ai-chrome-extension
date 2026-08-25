@@ -33,6 +33,77 @@ async function sendToActiveTab(message) {
   await browser.tabs.sendMessage(tab.id, message);
 }
 
+// The Translator API needs user activation to fetch a language pack, and the
+// popup is the only extension context that reliably has it. Packs are
+// browser-level, so downloading here unlocks the offscreen document too.
+async function refreshPackState(sourceLang, targetLang) {
+  const box = document.getElementById("pack");
+  const msg = document.getElementById("pack-msg");
+  const btn = document.getElementById("pack-btn");
+  const bar = document.getElementById("pack-progress");
+
+  const settings = await getSettings();
+  const provider = settings.providers.find((p) => p.id === settings.defaultProviderId);
+  if (!provider || provider.adapter !== "on-device" || !("Translator" in self)) {
+    box.hidden = true;
+    return;
+  }
+  if (!sourceLang || sourceLang === "auto") {
+    box.hidden = false;
+    btn.hidden = true;
+    bar.hidden = true;
+    msg.textContent = "On-device translation needs a specific source language — pick one above.";
+    return;
+  }
+
+  let state;
+  try {
+    state = await Translator.availability({ sourceLanguage: sourceLang, targetLanguage: targetLang });
+  } catch {
+    box.hidden = true;
+    return;
+  }
+  if (state === "available") {
+    box.hidden = true;
+    return;
+  }
+
+  box.hidden = false;
+  if (state === "unsupported") {
+    btn.hidden = true;
+    bar.hidden = true;
+    msg.textContent = `On-device translation does not support ${sourceLang} → ${targetLang}. Pick another provider in Settings.`;
+    return;
+  }
+
+  // state === "downloadable"
+  btn.hidden = false;
+  bar.hidden = true;
+  msg.textContent = `Download the ${sourceLang} → ${targetLang} language pack to translate on your device.`;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    bar.hidden = false;
+    msg.textContent = "Downloading…";
+    try {
+      await Translator.create({
+        sourceLanguage: sourceLang,
+        targetLanguage: targetLang,
+        monitor(m) {
+          m.addEventListener("downloadprogress", (e) => {
+            bar.value = Math.round(e.loaded * 100);
+          });
+        },
+      });
+      box.hidden = true;
+    } catch (e) {
+      msg.textContent = `Download failed: ${e.message || e}`;
+      bar.hidden = true;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
 async function init() {
   const sourceSel = document.getElementById("source");
   const targetSel = document.getElementById("target");
@@ -128,6 +199,10 @@ async function init() {
     e.preventDefault();
     browser.runtime.openOptionsPage();
   };
+
+  await refreshPackState(sourceSel.value, targetSel.value);
+  sourceSel.addEventListener("change", () => refreshPackState(sourceSel.value, targetSel.value));
+  targetSel.addEventListener("change", () => refreshPackState(sourceSel.value, targetSel.value));
 }
 
 function setActiveMode(mode) {
