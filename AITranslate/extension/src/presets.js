@@ -1,7 +1,8 @@
 // Built-in provider presets. Data only — adding a provider in settings clones one of
 // these (or a blank custom object) and fills in the API key.
 export const PRESETS = [
-  { id: "keyless", name: "Free (Google Translate)", adapter: "keyless", apiUrl: "", apiKey: "", model: "" },
+  { id: "on-device", name: "On-device (Chrome, private)", adapter: "on-device", apiUrl: "", apiKey: "", model: "" },
+  { id: "keyless", name: "Google Translate (free, unofficial endpoint)", adapter: "keyless", apiUrl: "", apiKey: "", model: "" },
   { id: "openai", name: "OpenAI", adapter: "openai-compat", apiUrl: "https://api.openai.com/v1/chat/completions", apiKey: "", model: "gpt-4o-mini" },
   { id: "deepseek", name: "DeepSeek", adapter: "openai-compat", apiUrl: "https://api.deepseek.com/chat/completions", apiKey: "", model: "deepseek-chat" },
   { id: "groq", name: "Groq", adapter: "openai-compat", apiUrl: "https://api.groq.com/openai/v1/chat/completions", apiKey: "", model: "llama-3.3-70b-versatile" },

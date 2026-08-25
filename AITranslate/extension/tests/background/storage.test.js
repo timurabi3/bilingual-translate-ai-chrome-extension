@@ -36,4 +36,20 @@ describe("storage", () => {
     // unspecified fields keep defaults
     expect(s.displayMode).toBe("bilingual");
   });
+
+  it("defaults to the on-device provider", () => {
+    expect(DEFAULT_SETTINGS.defaultProviderId).toBe("on-device");
+    expect(DEFAULT_SETTINGS.providers[0].adapter).toBe("on-device");
+  });
+
+  it("adds on-device to pre-1.0 installs without changing their default", async () => {
+    const stored = {
+      providers: [{ id: "keyless", name: "Free (Google Translate)", adapter: "keyless", enabled: true }],
+      defaultProviderId: "keyless",
+    };
+    await browser.storage.local.set({ settings: stored });
+    const out = await loadSettings();
+    expect(out.defaultProviderId).toBe("keyless");
+    expect(out.providers.some((p) => p.adapter === "on-device")).toBe(true);
+  });
 });
