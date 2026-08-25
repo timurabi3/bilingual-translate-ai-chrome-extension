@@ -195,7 +195,8 @@ function renderDetail() {
   clear(host);
   const p = settings.providers.find((x) => x.id === selectedId);
   if (!p) {
-    host.appendChild(text("p", "Select a provider to edit.", { className: "empty" }));
+    const msg = browser.i18n.getMessage("settingsSelectProvider") || "Select a provider to edit its settings.";
+    host.appendChild(text("p", msg, { className: "empty" }));
     return;
   }
 

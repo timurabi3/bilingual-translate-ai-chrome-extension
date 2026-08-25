@@ -115,6 +115,9 @@ async function refreshPackState(sourceLang, targetLang) {
 
 async function init() {
   localise();
+  // Read from the manifest so this can't drift from the shipped version again
+  // (it already had, silently, before this fix — manifest and footer disagreed).
+  document.querySelector(".version").textContent = `v${browser.runtime.getManifest().version}`;
   const sourceSel = document.getElementById("source");
   const targetSel = document.getElementById("target");
   const provSel = document.getElementById("provider");
