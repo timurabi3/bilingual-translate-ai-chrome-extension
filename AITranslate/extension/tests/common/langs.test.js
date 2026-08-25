@@ -3,9 +3,9 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { normalizeLang, resolveSourceLang } from "../../src/common/langs.js";
 
 describe("normalizeLang", () => {
-  it("extracts the bare primary subtag", () => {
-    expect(normalizeLang("zh-CN")).toBe("zh");
-    expect(normalizeLang("en_US")).toBe("en");
+  it("canonicalizes while preserving script and region subtags", () => {
+    expect(normalizeLang("zh-CN")).toBe("zh-CN");
+    expect(normalizeLang("en_US")).toBe("en-US");
     expect(normalizeLang("DE")).toBe("de");
   });
 
@@ -28,7 +28,7 @@ describe("resolveSourceLang", () => {
 
   it("resolves 'auto' to the page's declared language", () => {
     document.documentElement.lang = "zh-CN";
-    expect(resolveSourceLang("auto")).toBe("zh");
+    expect(resolveSourceLang("auto")).toBe("zh-CN");
   });
 
   it("treats a falsy source the same as 'auto'", () => {

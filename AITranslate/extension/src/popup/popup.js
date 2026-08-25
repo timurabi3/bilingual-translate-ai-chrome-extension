@@ -1,6 +1,7 @@
 import { LANGS } from "../common/langs.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
+import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
 import { deferTask, loadPopupContext } from "./popupInit.js";
 
 function fillLangs(sel, excludeAuto) {
@@ -11,6 +12,16 @@ function fillLangs(sel, excludeAuto) {
     o.textContent = l.name;
     sel.appendChild(o);
   }
+}
+
+function selectStoredLang(sel, value) {
+  if (value && !LANGS.some((lang) => lang.code === value)) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = `${value} (custom)`;
+    sel.appendChild(option);
+  }
+  sel.value = value;
 }
 
 async function getSettings() {
@@ -68,8 +79,12 @@ async function refreshPackState(sourceLang, targetLang, currentSettings) {
   }
 
   let state;
+  const pair = resolveProviderLanguagePair({ adapter: "on-device" }, sourceLang, targetLang);
   try {
-    state = await Translator.availability({ sourceLanguage: sourceLang, targetLanguage: targetLang });
+    state = await Translator.availability({
+      sourceLanguage: pair.sourceLang,
+      targetLanguage: pair.targetLang,
+    });
   } catch {
     box.hidden = true;
     return;
@@ -97,8 +112,8 @@ async function refreshPackState(sourceLang, targetLang, currentSettings) {
     msg.textContent = "Downloading…";
     try {
       await Translator.create({
-        sourceLanguage: sourceLang,
-        targetLanguage: targetLang,
+        sourceLanguage: pair.sourceLang,
+        targetLanguage: pair.targetLang,
         monitor(m) {
           m.addEventListener("downloadprogress", (e) => {
             bar.value = Math.round(e.loaded * 100);
@@ -129,8 +144,8 @@ async function init() {
 
   const { settings: s, tab } = await contextPromise;
   let currentSettings = s;
-  sourceSel.value = s.sourceLang;
-  targetSel.value = s.targetLang;
+  selectStoredLang(sourceSel, s.sourceLang);
+  selectStoredLang(targetSel, s.targetLang);
   for (const p of s.providers.filter((p) => p.enabled)) {
     const o = document.createElement("option");
     o.value = p.id;

@@ -1,5 +1,6 @@
 import { LANGS } from "../common/langs.js";
 import { MSG } from "../common/messages.js";
+import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
 
 function fillLangs(sel, excludeAuto) {
   for (const l of LANGS) {
@@ -9,6 +10,16 @@ function fillLangs(sel, excludeAuto) {
     o.textContent = l.name;
     sel.appendChild(o);
   }
+}
+
+function selectStoredLang(sel, value) {
+  if (value && !LANGS.some((lang) => lang.code === value)) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = `${value} (custom)`;
+    sel.appendChild(option);
+  }
+  sel.value = value;
 }
 
 async function getSettings() {
@@ -78,8 +89,12 @@ async function refreshPackState(sourceLang, targetLang) {
   }
 
   let state;
+  const pair = resolveProviderLanguagePair({ adapter: "on-device" }, sourceLang, targetLang);
   try {
-    state = await Translator.availability({ sourceLanguage: sourceLang, targetLanguage: targetLang });
+    state = await Translator.availability({
+      sourceLanguage: pair.sourceLang,
+      targetLanguage: pair.targetLang,
+    });
   } catch {
     show("not-on-device");
     return;
@@ -108,8 +123,8 @@ async function refreshPackState(sourceLang, targetLang) {
     msg.textContent = "Downloading…";
     try {
       await Translator.create({
-        sourceLanguage: sourceLang,
-        targetLanguage: targetLang,
+        sourceLanguage: pair.sourceLang,
+        targetLanguage: pair.targetLang,
         monitor(m) {
           m.addEventListener("downloadprogress", (e) => {
             bar.value = Math.round(e.loaded * 100);
@@ -135,8 +150,8 @@ async function init() {
   fillLangs(targetSel, true);
 
   const s = await getSettings();
-  sourceSel.value = s.sourceLang;
-  targetSel.value = s.targetLang;
+  selectStoredLang(sourceSel, s.sourceLang);
+  selectStoredLang(targetSel, s.targetLang);
 
   async function persist() {
     await browser.runtime.sendMessage({
