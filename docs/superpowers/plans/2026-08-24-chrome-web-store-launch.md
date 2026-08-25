@@ -296,6 +296,131 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 
 **Two build outputs exist and have already drifted:** `AITranslate/chrome-dist/` is hand-maintained, `AITranslate/extension/dist/` comes from `build.js`. Task 2 deletes `chrome-dist/` and makes `build.js` the only source of shippable output.
 
+### G. Task 9.5 — unbounded hang in the offscreen translate path (new interstitial task, required before Task 10)
+
+Found while independently verifying Task 9: the project's own E2E test hung indefinitely on step "re-translate to a new language" (an uncached pair), reproduced twice. Root cause, confirmed by reading the actual code: **`src/offscreen/offscreen.js` has no timeout anywhere**, unlike every other adapter in the codebase —
+
+```
+keyless.js, anthropic.js, classicMt.js, openaiCompat.js all define:
+  const FETCH_TIMEOUT_MS = 30000;
+  ... AbortSignal.timeout(FETCH_TIMEOUT_MS) ...
+  "${id}: timed out after ${FETCH_TIMEOUT_MS / 1000}s"
+```
+
+`offscreen.js`'s `getTranslator()` calls `Translator.create({sourceLanguage, targetLanguage})` with no monitor and no bound. If the pair was never downloaded via the popup's Task 9 flow (or the user skipped that prompt, or used Alt+A on a page whose language they never opened the popup for), `create()` silently starts an unmonitored download attempt that can hang indefinitely — `Translator.create`/`translate` don't accept an `AbortSignal`, so the existing `AbortSignal.timeout` pattern doesn't directly apply; a `Promise.race` timeout is needed instead.
+
+**This is not cosmetic.** `content.js`'s `translatePage()` sets `translating = true` and only clears it in a `finally` block after the awaited call settles. An unbounded hang means `translating` never clears, so `if (translating) return;` silently blocks every subsequent translate attempt on that page too — one stuck request permanently wedges the page, with no visible error.
+
+**Fix — two changes, both in `src/offscreen/offscreen.js` only.** Scoped narrowly to the confirmed, reproduced bug; the popup's own `Translator.create()` call (Task 9) has a visible "Downloading…" state and a user who can just close the popup, so it is not a silent hang in the same way and is left alone here.
+
+1. **Check `availability()` before `create()`.** If the state isn't `"available"`, fail immediately with a clear, actionable error instead of attempting an unbounded inline download. This also means each retry after the user downloads the pack via the popup gets a fresh, honest check — an old design that let `create()` hang could never recover even after a later successful download, since the original stuck promise never settles.
+2. **Wrap `create()` and each `translate()` call in a bounded timeout**, defense in depth for the case where `availability()` says `"available"` but the call still stalls.
+
+**Files:**
+- Modify: `AITranslate/extension/src/offscreen/offscreen.js`
+
+- [ ] **Step 1: Add the timeout helper and constants**
+
+```js
+// Translator.create()/translate() don't accept an AbortSignal (unlike every
+// fetch-based adapter in this codebase, which all use AbortSignal.timeout),
+// so a Promise.race timeout is the only way to bound them. Without this, an
+// uncached language pair hangs the request forever — and since content.js's
+// translatePage() only clears its `translating` flag in a finally block
+// after this promise settles, an unbounded hang here silently wedges the
+// whole page against ever translating again.
+const CREATE_TIMEOUT_MS = 8000;
+const TRANSLATE_TIMEOUT_MS = 30000; // matches FETCH_TIMEOUT_MS in the other adapters
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`on-device: ${label} timed out after ${ms / 1000}s`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+```
+
+- [ ] **Step 2: Rewrite `getTranslator` to check availability first and bound `create()`**
+
+```js
+async function getTranslator(sourceLanguage, targetLanguage) {
+  const key = `${sourceLanguage}|${targetLanguage}`;
+  const cached = translators.get(key);
+  if (cached) return cached;
+
+  const state = await Translator.availability({ sourceLanguage, targetLanguage });
+  if (state !== "available") {
+    throw new Error(
+      `on-device: ${sourceLanguage} → ${targetLanguage} needs its language pack downloaded first. Open the popup to download it.`
+    );
+  }
+  const t = await withTimeout(
+    Translator.create({ sourceLanguage, targetLanguage }),
+    CREATE_TIMEOUT_MS,
+    "translator setup"
+  );
+  translators.set(key, t);
+  return t;
+}
+```
+
+- [ ] **Step 3: Bound each `translate()` call in `handleTranslate`**
+
+```js
+async function handleTranslate(payload) {
+  if (!supported()) {
+    return { ok: false, error: "on-device: Translator API unavailable in this browser" };
+  }
+  try {
+    const { blocks, sourceLang, targetLang } = payload;
+    const t = await getTranslator(sourceLang, targetLang);
+    const translations = [];
+    for (const b of blocks) {
+      translations.push(await withTimeout(t.translate(b), TRANSLATE_TIMEOUT_MS, "translate"));
+    }
+    return { ok: true, translations };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+```
+
+- [ ] **Step 4: Verify the fix actually closes the hang — reproduce, then confirm it's fixed**
+
+Rebuild, then re-run the E2E test that previously hung:
+
+```bash
+cd AITranslate/extension && npm run build:chrome
+cd ../e2e && node chrome-e2e.mjs
+```
+
+Expected: the test now completes (does not hang) on the re-translate-to-a-new-language step. Given no language pack actually downloads in this sandboxed profile (no path to Chrome's component update server), the realistic outcome is a clean, fast `on-device: ... needs its language pack downloaded first` error surfacing as a per-block error badge — not a hang, and not necessarily a translated result. Confirm the test reaches completion either way (pass or a clean, explicit failure) rather than hanging past the ~35s the timeouts bound it to.
+
+- [ ] **Step 5: Full suite, both builds**
+
+```bash
+cd AITranslate/extension && npm test && npm run build:chrome && npm run build:safari
+```
+
+Expected: 77 tests still pass (this is a runtime-behavior fix with no new pure logic to unit test — jsdom can't host the real `Translator` global, so coverage is the E2E reproduction in Step 4, consistent with how the rest of `offscreen.js` is verified).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add AITranslate/extension/src/offscreen/offscreen.js
+git commit -m "fix(offscreen): bound Translator calls, fail fast on an undownloaded pack
+
+Every other adapter times out via AbortSignal.timeout; Translator.create()/
+translate() don't accept a signal, so nothing bounded them, and an
+uncached language pair could hang a translate request forever. Since
+content.js only clears its translating flag after this promise settles,
+the hang silently wedged the whole page against ever translating again.
+Found by the project's own E2E test hanging on step 7c.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+```
+
 ---
 
 ## File Structure
