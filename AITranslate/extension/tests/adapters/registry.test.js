@@ -13,6 +13,10 @@ describe("registry", () => {
   it("throws on unknown adapter id", () => {
     expect(() => getAdapter("nope")).toThrow(/unknown adapter/i);
   });
+
+  it("resolves the on-device adapter", () => {
+    expect(getAdapter("on-device").id).toBe("on-device");
+  });
 });
 
 describe("presets", () => {
