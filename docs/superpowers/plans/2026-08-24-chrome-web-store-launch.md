@@ -106,6 +106,194 @@ service worker (ServiceWorkerGlobalScope) → hasTranslator: false
 
 Branded Chrome behaves as documented. The CfT reading was a quirk of that build, not a reason to drop the offscreen document. **Had it been taken at face value, the tempting "simplification" — calling `Translator` straight from the service worker and deleting Task 6 entirely — would have shipped an extension whose default provider silently fails for every user.**
 
+### E. Content scripts do NOT receive their own `runtime.sendMessage` broadcasts — confirmed, no fix needed
+
+Before implementing Amendment C's upstream language resolution, checked whether `content.js`'s registered listener (also a bare `async (msg) => {...}` that falls through to an implicit `undefined` for message types it doesn't own, e.g. `TRANSLATE_BLOCKS`, which `content.js` itself sends) has the same self-answering hazard Task 6 fixed for `worker.js`/`offscreen.js`.
+
+Measured with a throwaway probe extension: a content script sent itself a message its own listener didn't handle, while the service worker answered it after a real delay. The content script's own listener was **never invoked** for its own outgoing message — confirmed by a log statement inside it that never printed — and the sender correctly received the service worker's delayed response every time.
+
+**Conclusion:** a content script does not receive its own `runtime.sendMessage` broadcasts; the self-answer hazard is specific to two non-tab-scoped extension contexts talking to each other (worker ↔ offscreen), which is exactly the situation Task 6 addressed. `content.js` and `selection.js` need no routing changes — only the language-resolution change below.
+
+### F. Task 7.5 — upstream source-language resolution (new interstitial task, required before Task 8)
+
+Amendment C specified this resolution but didn't audit every call site. Doing so surfaced a gap: `worker.js`'s Alt+A handler sends `TRIGGER_TRANSLATE` with **an empty payload** (`{}`), so `translatePage` receives `sourceLang: undefined` — not the string `"auto"`. A resolver that only checks `sourceLang === "auto"` would silently skip the keyboard-shortcut path. All three entry points into translation were audited:
+
+| Entry point | What `translatePage` receives |
+|---|---|
+| Alt+A (`worker.js` → `TRIGGER_TRANSLATE`, empty payload) | `sourceLang: undefined` |
+| Popup "Translate" click | `sourceLang: sourceSel.value` — `"auto"` or a concrete code |
+| Auto-translate-on-load | `sourceLang: s.sourceLang` — `"auto"` by default |
+
+Plus a fourth, parallel path: `selection.js`'s tooltip translate hardcodes `sourceLang: "auto"` at its own send site, entirely outside `translatePage`.
+
+**Files:**
+- Modify: `AITranslate/extension/src/common/langs.js`
+- Create: `AITranslate/extension/tests/common/langs.test.js`
+- Modify: `AITranslate/extension/src/content/content.js`
+- Modify: `AITranslate/extension/src/content/selection.js`
+
+- [ ] **Step 1: Write the failing test**
+
+```js
+// AITranslate/extension/tests/common/langs.test.js
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach } from "vitest";
+import { normalizeLang, resolveSourceLang } from "../../src/common/langs.js";
+
+describe("normalizeLang", () => {
+  it("extracts the bare primary subtag", () => {
+    expect(normalizeLang("zh-CN")).toBe("zh");
+    expect(normalizeLang("en_US")).toBe("en");
+    expect(normalizeLang("DE")).toBe("de");
+  });
+
+  it("returns null for empty, missing, or implausible tags", () => {
+    expect(normalizeLang("")).toBeNull();
+    expect(normalizeLang(null)).toBeNull();
+    expect(normalizeLang(undefined)).toBeNull();
+    expect(normalizeLang("x-default")).toBeNull();
+  });
+});
+
+describe("resolveSourceLang", () => {
+  beforeEach(() => {
+    document.documentElement.lang = "";
+  });
+
+  it("passes concrete source languages through unchanged", () => {
+    expect(resolveSourceLang("de")).toBe("de");
+  });
+
+  it("resolves 'auto' to the page's declared language", () => {
+    document.documentElement.lang = "zh-CN";
+    expect(resolveSourceLang("auto")).toBe("zh");
+  });
+
+  it("treats a falsy source the same as 'auto'", () => {
+    document.documentElement.lang = "ja";
+    expect(resolveSourceLang(undefined)).toBe("ja");
+    expect(resolveSourceLang("")).toBe("ja");
+  });
+
+  it("falls back to 'auto' when the page declares nothing usable", () => {
+    document.documentElement.lang = "";
+    expect(resolveSourceLang("auto")).toBe("auto");
+    expect(resolveSourceLang(undefined)).toBe("auto");
+  });
+});
+```
+
+- [ ] **Step 2: Run it to confirm it fails**
+
+```bash
+cd AITranslate/extension && npx vitest run tests/common/langs.test.js
+```
+
+Expected: FAIL — `normalizeLang`/`resolveSourceLang` are not exported yet.
+
+- [ ] **Step 3: Implement both functions in `langs.js`**
+
+Add to `AITranslate/extension/src/common/langs.js` (keep the existing `LANGS` export unchanged):
+
+```js
+// Normalizes an HTML/BCP-47 lang tag ("zh-CN", "en_US") to its bare primary
+// subtag ("zh", "en"). Returns null for anything empty, malformed, or not a
+// plausible ISO 639 subtag — callers keep "auto" in that case. Worst case if
+// this is ever wrong is a harmless "unsupported" from Translator.availability(),
+// so this is deliberately a loose sanity check, not a full BCP-47 parser.
+export function normalizeLang(tag) {
+  if (!tag) return null;
+  const primary = String(tag).trim().toLowerCase().split(/[-_]/)[0];
+  return /^[a-z]{2,3}$/.test(primary) ? primary : null;
+}
+
+// Resolves "auto" (or a falsy/missing source, e.g. the empty TRIGGER_TRANSLATE
+// payload the Alt+A shortcut sends) to the page's own declared language when
+// available. Falls back to "auto" when the page declares nothing usable —
+// callers downstream (the on-device adapter, or Task 9's popup prompt) handle
+// that case explicitly. Never silently changes a concrete language the caller
+// already resolved.
+export function resolveSourceLang(sourceLang) {
+  if (sourceLang && sourceLang !== "auto") return sourceLang;
+  return normalizeLang(document.documentElement.lang) || "auto";
+}
+```
+
+- [ ] **Step 4: Run the test to confirm it passes**
+
+```bash
+cd AITranslate/extension && npx vitest run tests/common/langs.test.js
+```
+
+Expected: PASS, 6 tests.
+
+- [ ] **Step 5: Resolve once per `translatePage()` call in `content.js`**
+
+```js
+import { resolveSourceLang } from "../common/langs.js";
+```
+
+```js
+async function translatePage({ sourceLang, targetLang }) {
+  if (translating) return;
+  translating = true;
+  try {
+    const resolvedSource = resolveSourceLang(sourceLang);
+    const blocks = collectBlocks(document.body)
+      .filter((b) => !b.el.hasAttribute("data-xlate-orig"))
+      .sort((a, b) => viewportDistance(a.el) - viewportDistance(b.el));
+
+    for (let i = 0; i < blocks.length; i += BATCH) {
+      await translateBatch(blocks.slice(i, i + BATCH), { sourceLang: resolvedSource, targetLang });
+    }
+    observeMutations({ sourceLang: resolvedSource, targetLang });
+  } finally {
+    translating = false;
+  }
+}
+```
+
+This single chokepoint covers all three `translatePage` entry points in the table above — Alt+A's empty payload included, since `resolveSourceLang` treats falsy the same as `"auto"`.
+
+- [ ] **Step 6: Resolve at the selection-tooltip send site in `selection.js`**
+
+```js
+import { resolveSourceLang } from "../common/langs.js";
+```
+
+```js
+    const res = await browser.runtime.sendMessage({
+      type: MSG.TRANSLATE_BLOCKS,
+      payload: { blocks: [text], sourceLang: resolveSourceLang("auto"), targetLang: undefined },
+    });
+```
+
+- [ ] **Step 7: Full suite, both builds**
+
+```bash
+cd AITranslate/extension && npm test && npm run build:chrome && npm run build:safari
+```
+
+Expected: all tests pass (69 prior + 6 new = 75); both builds succeed.
+
+- [ ] **Step 8: Confirm the resolution actually fires, on the real message path**
+
+The project's E2E fixture (`AITranslate/e2e/chrome-e2e.mjs`) is `<html lang="zh">` and calls translate with `sourceLang: "auto"`. Run the E2E test and additionally capture the `TRANSLATE_BLOCKS` payload the content script actually sends — via a `console.log` temporarily added at the top of `requestTranslate` in `content.js`, read back from the page/worker console, then removed before committing — and confirm `sourceLang` arrives at the dispatcher as `"zh"`, not `"auto"`. This distinguishes "the fix works" from "the fix silently no-ops and the E2E passes anyway because Google's keyless endpoint also auto-detects correctly."
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add AITranslate/extension/src/common/langs.js AITranslate/extension/tests/common/langs.test.js AITranslate/extension/src/content/content.js AITranslate/extension/src/content/selection.js
+git commit -m "feat(content): resolve auto source language to the page's declared lang
+
+Required before Task 8 makes on-device the default provider: the
+Translator API rejects sourceLang \"auto\", and two of three translate
+entry points (Alt+A, auto-translate-on-load) never touch the popup, so
+Task 9's popup prompt alone cannot cover them.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+```
+
 **Two build outputs exist and have already drifted:** `AITranslate/chrome-dist/` is hand-maintained, `AITranslate/extension/dist/` comes from `build.js`. Task 2 deletes `chrome-dist/` and makes `build.js` the only source of shippable output.
 
 ---
