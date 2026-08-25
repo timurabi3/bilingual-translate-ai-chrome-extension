@@ -547,6 +547,160 @@ toolbar icon.
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
+### I. Task 15.5 — the settings detail pane doesn't know "on-device" exists (new interstitial task, required before Task 18)
+
+Found while independently verifying Task 15 (its agent hit this and correctly routed around it for the screenshot rather than fixing it — flagged, not fixed, out of that task's scope). `AITranslate/extension/src/settings/settings.js`'s `ADAPTER_TYPES` array, the `p.adapter !== "keyless"` field-visibility check, and `worker.js`'s `TEST_PROVIDER` handler all predate the on-device adapter (Task 7) and were never updated for it. Three concrete, confirmed problems, all in the settings detail pane for whichever provider has `adapter === "on-device"` — which, since Task 8, is the provider every fresh install defaults to:
+
+1. **Silent provider corruption — the serious one.** `ADAPTER_TYPES` has no `on-device` entry. `selectField()` builds a real `<select>` from that array and tries to mark the option matching `p.adapter` as selected — none matches, so no `<option>` gets `selected`, and the browser falls back to displaying whatever option is first in DOM order (`ADAPTER_TYPES[0]`, `"Free (Google Translate)"`). The dropdown *shows* the wrong label — but the real danger is what happens if the user clicks it: `onChange` fires `p.adapter = v` unconditionally, so selecting **any** option — including the one already wrongly displayed — silently rewrites `p.adapter` from `"on-device"` to `"keyless"` (or whatever they picked), while `p.name` stays `"On-device (Chrome, private)"`. Since on-device is the *default* provider, this means a user who merely opens the dropdown to see what's there can silently convert their default provider into one that sends page text to Google's endpoint, while the UI keeps calling it "On-device (Chrome, private)" everywhere else. That directly defeats the "private by default" promise this entire redesign (Tasks 6–9.5) was built around.
+2. **API URL / API key fields shown for a provider that needs neither.** `if (p.adapter !== "keyless") { …show URL+key fields… }` doesn't know about `"on-device"` either, so the on-device row shows two empty, pointless fields — undermining the "no key, no signup" claim made in the store listing and landing page (both written in this same session).
+3. **The Test button always fails for on-device, regardless of real state.** `worker.js`'s `TEST_PROVIDER` handler hardcodes `adapter.translate(["Hello world"], "auto", "de", ...)`. The on-device adapter (Task 7) deliberately throws on a literal `"auto"` source language — that guard is correct and stays. The result: clicking Test on the on-device provider *always* reports failure, even when the user's actual configured language pair is fully downloaded and working. A false "it's broken" signal on the extension's own default, private-by-default feature.
+
+All three share the same root cause and are fixed together in one pass, so the detail pane is verified as a whole rather than patched three times.
+
+**Files:**
+- Modify: `AITranslate/extension/src/settings/settings.js`
+- Modify: `AITranslate/extension/src/background/worker.js`
+
+- [ ] **Step 1: Add the missing `ADAPTER_TYPES` entry**
+
+Add an entry for `on-device`, positioned first to match its position as `PRESETS[0]` and the provider list's own ordering:
+
+```js
+const ADAPTER_TYPES = [
+  { value: "on-device", label: "On-device (Chrome, private)", hint: "Runs locally via Chrome's built-in Translator API. No key, no signup, nothing ever leaves your device." },
+  { value: "keyless", label: "Free (Google Translate)", hint: "Google's free endpoint. No key, no signup, works immediately." },
+  { value: "openai-compat", label: "OpenAI-compatible (OpenAI, DeepSeek, Groq, Ollama…)", hint: "Any service that speaks the OpenAI /chat/completions API. Pick the model below or type your own." },
+  { value: "classic-mt", label: "Classic MT (DeepL / Google Cloud)", hint: "Dedicated translation APIs instead of LLMs. Usually cheaper and faster for whole pages." },
+  { value: "anthropic", label: "Anthropic (Claude)", hint: "Claude directly via Anthropic's /v1/messages API." },
+];
+```
+
+Do not add an `ADAPTER_TEMPLATES["on-device"]` entry — `ADAPTER_TEMPLATES[v] || {}` already defaults to `{}` for any id not in that map, which is exactly correct for on-device (it has no URL/model to prefill). Adding an explicit empty entry would be redundant.
+
+Update the stale fallback index — `ADAPTER_TYPES[1]` was an arbitrary leftover from before this array had five entries, not a meaningful choice:
+
+```js
+const adapterMeta = ADAPTER_TYPES.find((t) => t.value === p.adapter) || ADAPTER_TYPES[0];
+```
+
+- [ ] **Step 2: Give on-device its own branch in the field-visibility logic**
+
+Replace the two-way `if (p.adapter !== "keyless") { … } else { … }` with a three-way branch — on-device needs neither URL/key/model fields nor the classic-mt variant picker, same as keyless, but with its own accurate hint:
+
+```js
+  if (p.adapter === "keyless") {
+    host.appendChild(hint("No key needed — this is the free default."));
+  } else if (p.adapter === "on-device") {
+    host.appendChild(hint("No key, no network — translation runs locally using Chrome's built-in Translator API."));
+  } else {
+    host.appendChild(
+      field("API URL", p.apiUrl, (v) => {
+        p.apiUrl = v;
+        persist();
+      })
+    );
+    host.appendChild(
+      field("API key", p.apiKey, (v) => {
+        p.apiKey = v;
+        persist();
+      }, "password")
+    );
+
+    if (p.adapter === "classic-mt") {
+      const VARIANT_URLS = {
+        deepl: "https://api-free.deepl.com/v2/translate",
+        "google-cloud": "https://translation.googleapis.com/language/translate/v2",
+      };
+      host.appendChild(
+        selectField(
+          "Service",
+          [
+            { value: "deepl", label: "DeepL" },
+            { value: "google-cloud", label: "Google Cloud Translate" },
+          ],
+          p.variant || "deepl",
+          (v) => {
+            p.variant = v;
+            if (!p.apiUrl || Object.values(VARIANT_URLS).includes(p.apiUrl)) p.apiUrl = VARIANT_URLS[v];
+            persist();
+            renderDetail();
+          }
+        )
+      );
+    } else {
+      host.appendChild(
+        field("Model", p.model, (v) => {
+          p.model = v;
+          persist();
+        }, "text", modelSuggestionsFor(p))
+      );
+    }
+  }
+```
+
+The `classic-mt`/model-field logic inside the `else` branch is unchanged from the current code — only the outer two-way branch became three-way.
+
+- [ ] **Step 3: Give the Test button a source language on-device can actually accept**
+
+In `worker.js`'s `TEST_PROVIDER` handler:
+
+```js
+    case MSG.TEST_PROVIDER:
+      try {
+        const adapter = getAdapter(msg.payload.adapter);
+        // The on-device adapter rejects a literal "auto" (the Translator API
+        // needs a concrete source language); every other adapter accepts it.
+        const src = msg.payload.adapter === "on-device" ? "en" : "auto";
+        const out = await adapter.translate(["Hello world"], src, "de", msg.payload);
+        return { ok: true, sample: out[0] };
+      } catch (e) {
+        return { ok: false, error: String(e.message || e) };
+      }
+```
+
+This makes Test reflect real state — it now fails only when the en→de pack genuinely isn't downloaded yet, not unconditionally.
+
+- [ ] **Step 4: Verify all five provider types render correctly, not just on-device**
+
+This change touches shared branching logic — a mistake here could regress `keyless`, `openai-compat`, `classic-mt`, or `anthropic`, not just fix `on-device`. Using the Chrome-for-Testing/Playwright pattern used throughout this project, load the built extension's settings page and click through the detail pane for **all five** provider rows (add one of each missing type from "Add from presets" if the seeded list doesn't already have them), confirming for each:
+- The dropdown displays the correct label and stays selected as itself (not falling back to a different option)
+- The hint text matches the selected type
+- `on-device` and `keyless` show no API URL/key fields; the other three do
+- `classic-mt` still shows its Service (DeepL / Google Cloud) picker; the other BYOK types show the Model field instead
+- Clicking each row's own dropdown and re-selecting the same option leaves `p.adapter` unchanged (confirm via `chrome.storage.local.get` afterward) — this is the direct regression check for the corruption bug in finding 1
+
+Then confirm the Test button: click it for `on-device` and for `keyless` (the only providers guaranteed to attempt a real request in this sandboxed profile without a BYOK key) and quote the actual result text shown. For on-device, the plan's own established precedent (Task 9.5) is a clean, fast, worded error — `on-device: en → de needs its language pack downloaded first...` or similar — is the expected, acceptable outcome here (no real pack can download in this sandbox); a **hang** or an "auto"/source-language-shaped error would mean Step 3 didn't take effect.
+
+- [ ] **Step 5: Full suite, both builds**
+
+```bash
+cd AITranslate/extension && npm test && npm run build:chrome && npm run build:safari
+```
+
+Expected: 93 tests still pass (this is UI-branching logic with no new pure functions to unit test; Step 4's interactive pass across all five provider types is the real coverage, consistent with how the rest of `settings.js` has been verified all session). Both builds succeed.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add AITranslate/extension/src/settings/settings.js AITranslate/extension/src/background/worker.js
+git commit -m "fix(settings): on-device adapter type was missing from the detail pane
+
+ADAPTER_TYPES, the API-key field visibility check, and TEST_PROVIDER's
+hardcoded source language all predate the on-device adapter (Task 7)
+and never accounted for it. Worst consequence: the adapter-type
+dropdown had no matching option for on-device, so it silently fell
+back to displaying (and, on any click, silently switching to) 'Free
+(Google Translate)' — meaning a user could unknowingly convert their
+default provider away from on-device while the UI kept calling it
+'On-device (Chrome, private)'. Also fixed: API URL/key fields shown
+for a provider that needs neither, and the Test button unconditionally
+failing on-device regardless of real pack state.
+
+Found independently while verifying Task 15's store screenshots.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+```
+
 ---
 
 ## File Structure
