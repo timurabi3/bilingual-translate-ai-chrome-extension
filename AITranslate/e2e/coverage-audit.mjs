@@ -23,7 +23,9 @@
 // Run:  node coverage-audit.mjs [url]
 // Needs: playwright-core (already a dependency of this e2e package's node_modules).
 import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,9 +35,10 @@ const SEGMENT_DIR = path.join(EXT_ROOT, "src/segment");
 const CONTENT_JS_PATH = path.join(EXT_ROOT, "src/content/content.js");
 const OUT_DIR =
   process.env.AUDIT_OUT_DIR ||
-  "/private/tmp/claude-503/-Users-timur-Abi-All-Codex-Ai-Projects-41-AITranslate-zen-leakey-e715d1/93646129-2b2d-447f-87f9-3a66322ed1f4/scratchpad/coverage-audit-output";
+  path.join(os.tmpdir(), "aitranslate-coverage-audit");
 const PROFILE_DIR = path.join(OUT_DIR, ".profile-coverage-audit");
 const TARGET_URL = process.argv[2] || "https://www.taobao.com/";
+const SELF_TEST = process.argv.includes("--self-test");
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const log = (...a) => console.log("[audit]", ...a);
@@ -62,23 +65,30 @@ function readModuleStrippedOfEsm(file) {
 }
 const skipRulesSrc = readModuleStrippedOfEsm(path.join(SEGMENT_DIR, "skipRules.js"));
 const segmenterSrc = readModuleStrippedOfEsm(path.join(SEGMENT_DIR, "segmenter.js"));
-const HARNESS_SRC = `${skipRulesSrc}\n${segmenterSrc}\nwindow.__audit = { collectBlocks, shouldSkip, isPriceOrSymbolOnly };\n`;
+// auditPage() takes several snapshots of the same page. Keep the source in an IIFE
+// so each classic-script injection has its own lexical scope; only __audit crosses
+// the boundary into the page and it is intentionally refreshed on every snapshot.
+const HARNESS_SRC = `(() => {\n${skipRulesSrc}\n${segmenterSrc}\nwindow.__audit = { collectBlocks, shouldSkip, isPriceOrSymbolOnly };\n})();\n`;
 fs.writeFileSync(path.join(OUT_DIR, "_harness.generated.js"), HARNESS_SRC);
 log("harness built from live source:");
 log("  -", path.join(SEGMENT_DIR, "skipRules.js"));
 log("  -", path.join(SEGMENT_DIR, "segmenter.js"));
 
-// Record content.js's actual MutationObserver config at the moment of this run, so
-// the report can quote it verbatim rather than assume it. (content.js is read-only
-// here — never written.)
-let observedMutationConfig = "COULD NOT READ content.js";
-try {
+// Parse the observer options directly from content.js and use that one executable
+// object for every audit experiment. If production stops using an inline literal,
+// fail rather than silently fall back to a stale, hand-maintained configuration.
+function readObserverOptionsFromProduction() {
   const contentSrc = fs.readFileSync(CONTENT_JS_PATH, "utf8");
-  const m = contentSrc.match(/observer\.observe\(document\.body,\s*(\{[^}]*\})\)/);
-  if (m) observedMutationConfig = m[1].replace(/\s+/g, " ");
-} catch (e) {
-  observedMutationConfig = `ERROR: ${e.message}`;
+  const match = contentSrc.match(/observer\.observe\(\s*document\.body\s*,\s*(\{[\s\S]*?\})\s*\)/);
+  if (!match) throw new Error("Could not derive MutationObserver options from content.js");
+
+  const options = Function(`"use strict"; return (${match[1]});`)();
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw new Error("content.js MutationObserver options must evaluate to an object literal");
+  }
+  return { options: Object.freeze(options), source: match[1].replace(/\s+/g, " ") };
 }
+const { options: OBSERVER_OPTIONS, source: observedMutationConfig } = readObserverOptionsFromProduction();
 log("content.js observer.observe(document.body, ...) options right now:", observedMutationConfig);
 
 // ---------------------------------------------------------------------------
@@ -110,6 +120,38 @@ const ctx = await chromium.launchPersistentContext(PROFILE_DIR, {
   viewport: { width: 1440, height: 1000 },
 });
 log("chrome launched");
+
+// Focused regression checks. Kept in this executable so they exercise the exact
+// source-derived browser harness rather than a copy of it in a separate test file.
+if (SELF_TEST) {
+  const testPage = await ctx.newPage();
+  await testPage.setContent("<main><p>多次注入</p></main>");
+  const scriptErrors = [];
+  testPage.on("pageerror", (error) => scriptErrors.push(error));
+  let repeatInjectionError = null;
+  try {
+    await testPage.addScriptTag({ content: HARNESS_SRC });
+    await testPage.addScriptTag({ content: HARNESS_SRC });
+    await testPage.waitForTimeout(0);
+  } catch (e) {
+    repeatInjectionError = e;
+  }
+
+  const source = fs.readFileSync(fileURLToPath(import.meta.url), "utf8");
+  const configuredObserverExperiments = (source.match(/\}, OBSERVER_OPTIONS\);/g) || []).length;
+
+  try {
+    assert.equal(repeatInjectionError, null, `repeated harness injection failed: ${repeatInjectionError?.message || repeatInjectionError}`);
+    assert.deepEqual(scriptErrors, [], `repeated harness injection emitted page errors: ${scriptErrors.map((error) => error.message).join("; ")}`);
+    assert.equal(await testPage.evaluate(() => window.__audit.collectBlocks(document.body).length), 1);
+    assert.equal(configuredObserverExperiments, 4, "all live, fixture, and micro-proof observer experiments must use production-derived OBSERVER_OPTIONS");
+  } finally {
+    await testPage.close();
+    await ctx.close();
+  }
+  log("self-test passed: repeated harness injection and observer-options contract");
+  process.exit(0);
+}
 
 // ---------------------------------------------------------------------------
 // In-page audit function, shared by both the live and fixture runs. Returns a
@@ -385,7 +427,7 @@ try {
   // ---- Live mutation log over a settle window: what actually happens to CJK-
   // bearing subtrees between T0 and T1 on the real page, and would content.js's
   // ACTUAL observer config (read from source above) see it? ------------------
-  await page.evaluate(() => {
+  await page.evaluate((observerOptions) => {
     window.__auditMutations = [];
     window.__auditObserver = new MutationObserver((muts) => {
       for (const m of muts) {
@@ -401,14 +443,8 @@ try {
         });
       }
     });
-    window.__auditObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      characterDataOldValue: true,
-      attributes: true,
-    });
-  });
+    window.__auditObserver.observe(document.body, observerOptions);
+  }, OBSERVER_OPTIONS);
   const SETTLE_MS = 10000;
   log(`watching live DOM for ${SETTLE_MS}ms to see what actually mutates (carousels, lazy widgets)...`);
   await page.waitForTimeout(SETTLE_MS);
@@ -443,13 +479,13 @@ try {
   // in the T0 screenshot) never had a chance to load. Scroll like a real user, watch
   // whether new CJK nodes arrive as genuine childList insertions (which content.js's
   // real observer DOES catch) vs something else. -----------------------------------
-  await page.evaluate(() => {
+  await page.evaluate((observerOptions) => {
     window.__auditMutations2 = [];
     window.__auditObserver2 = new MutationObserver((muts) => {
       for (const m of muts) window.__auditMutations2.push({ type: m.type, targetTag: m.target.nodeType === 1 ? m.target.tagName : "#text" });
     });
-    window.__auditObserver2.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: false });
-  });
+    window.__auditObserver2.observe(document.body, observerOptions);
+  }, OBSERVER_OPTIONS);
   for (let i = 0; i < 6; i++) {
     await page.mouse.wheel(0, 1800);
     await page.waitForTimeout(1200);
@@ -621,15 +657,15 @@ try {
   await fpage.waitForTimeout(300);
   fixtureT0 = await auditPage(fpage, "fixture-T0", ["运动户外", "馋嘴零食", "潮电数码", "已买到", "收藏夹", "足迹", "立即领取", "标签", "影子树文本", "懒加载内容", "初始文本"]);
 
-  await fpage.evaluate(() => {
+  await fpage.evaluate((observerOptions) => {
     window.__fxMutations = [];
     window.__fxObserver = new MutationObserver((muts) => {
       for (const m of muts) window.__fxMutations.push({ type: m.type, targetTag: m.target.nodeType === 1 ? m.target.tagName : "#text" });
     });
     // Mirror content.js's ACTUAL current config exactly (read from source above),
     // so this experiment tests the real shipped behavior, not an assumption.
-    window.__fxObserver.observe(document.body, { childList: true, subtree: true });
-  });
+    window.__fxObserver.observe(document.body, observerOptions);
+  }, OBSERVER_OPTIONS);
   await fpage.waitForTimeout(4000); // let the fixture's own setTimeout(...,3000) fire
   const fxMutations = await fpage.evaluate(() => {
     window.__fxObserver.disconnect();
@@ -669,20 +705,25 @@ const microResult = await microPage.evaluate((observeOpts) => {
       resolve(log);
     }, 50);
   });
-}, JSON.parse(`{"childList":true,"subtree":true}`));
-log("[micro-proof] content.js's exact current config {childList:true, subtree:true} observed these mutation types for [display:none->block, characterData edit, new node appended]:", JSON.stringify(microResult));
+}, OBSERVER_OPTIONS);
+log("[micro-proof] content.js's exact current config", JSON.stringify(OBSERVER_OPTIONS), "observed these mutation types for [display:none->block, characterData edit, new node appended]:", JSON.stringify(microResult));
 
+const OBSERVER_OPTIONS_WITH_CHARACTER_DATA_AND_ATTRIBUTES = {
+  ...OBSERVER_OPTIONS,
+  characterData: true,
+  attributes: true,
+};
 const microResultWithCharData = await (async () => {
   const p2 = await ctx.newPage();
   await p2.goto("data:text/html,<div id=root><p id=a style=\"display:none\">x</p><p id=b>y</p></div>");
-  const r = await p2.evaluate(() => {
+  const r = await p2.evaluate((observerOptions) => {
     const log = [];
     const obs = new MutationObserver((muts) => muts.forEach((m) => log.push(m.type)));
-    obs.observe(document.getElementById("root"), { childList: true, subtree: true, characterData: true, attributes: true });
+    obs.observe(document.getElementById("root"), observerOptions);
     document.getElementById("a").style.display = "block";
     document.getElementById("b").firstChild.data = "z";
     return new Promise((resolve) => setTimeout(() => { obs.disconnect(); resolve(log); }, 50));
-  });
+  }, OBSERVER_OPTIONS_WITH_CHARACTER_DATA_AND_ATTRIBUTES);
   await p2.close();
   return r;
 })();
