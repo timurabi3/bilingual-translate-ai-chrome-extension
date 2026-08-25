@@ -99,17 +99,23 @@ log("sw storage round-trip OK:", JSON.stringify(settings).slice(0, 120));
 const pinnedProvider = await sw.evaluate(async () => {
   const got = await chrome.storage.local.get("settings");
   const s = got.settings || {};
-  const providers = Array.isArray(s.providers) ? [...s.providers] : [];
-  let keyless = providers.find((p) => p.adapter === "keyless");
-  if (!keyless) {
-    keyless = { id: "keyless", name: "Keyless (Google Translate)", adapter: "keyless", apiUrl: "", apiKey: "", model: "" };
-    providers.push(keyless);
+  // Only rewrite the provider list if one has actually been persisted. While
+  // storage is still empty the extension's own DEFAULT_SETTINGS supply it, and
+  // both targets seed an enabled "keyless" provider there -- writing an array
+  // here would drop the other seeded providers, on-device among them.
+  if (Array.isArray(s.providers) && s.providers.length) {
+    let keyless = s.providers.find((p) => p.adapter === "keyless");
+    if (!keyless) {
+      keyless = { id: "keyless", name: "Keyless", adapter: "keyless", apiUrl: "", apiKey: "", model: "" };
+      s.providers.push(keyless);
+    }
+    keyless.enabled = true;
+    s.defaultProviderId = keyless.id;
+  } else {
+    s.defaultProviderId = "keyless";
   }
-  keyless.enabled = true;
-  s.providers = providers;
-  s.defaultProviderId = keyless.id;
   await chrome.storage.local.set({ settings: s });
-  return keyless.name || keyless.id;
+  return s.defaultProviderId;
 });
 log("provider pinned for run:", pinnedProvider);
 
@@ -119,18 +125,26 @@ await page.goto(`http://127.0.0.1:${PORT}/`);
 await page.waitForTimeout(1500);
 log("test page loaded:", await page.title());
 
-// Environment note only: whether Chrome could serve an on-device translation
-// here. Never folded into PASS/FAIL -- an undownloadable pack is a property of
-// the machine, not a defect in the extension.
+// Two independent facts, both needed before the on-device path can be asserted
+// at all: whether this build ships on-device support (the offscreen document
+// hosts Chrome's Translator API), and whether the language pack is actually
+// downloaded on this machine. An undownloaded pack is a property of the
+// machine, not a defect in the extension, so it gates rather than fails.
+const supportsOnDevice = await sw.evaluate(() =>
+  (chrome.runtime.getManifest().permissions || []).includes("offscreen")
+);
 const packState = await page.evaluate(async () => {
-  if (!("Translator" in self)) return "Translator API not present in this browser";
+  if (!("Translator" in self)) return "no-api";
   try {
-    return `zh->de: ${await Translator.availability({ sourceLanguage: "zh", targetLanguage: "de" })}`;
+    return await Translator.availability({ sourceLanguage: "zh", targetLanguage: "de" });
   } catch (e) {
-    return `availability query failed: ${String(e.message || e)}`;
+    return `error: ${String(e.message || e)}`;
   }
 });
-log("on-device pack (informational, not asserted):", packState);
+log(
+  `on-device support: ${supportsOnDevice ? "yes" : "no (build has no offscreen permission)"}` +
+    ` | pack zh->de: ${packState}`
+);
 
 // --- 5. trigger translation from the service worker ------------------------
 async function triggerTranslate() {
@@ -261,6 +275,47 @@ log(
 );
 await page2.close();
 
+// --- 7e. on-device translation, asserted only when the pack is ready ---------
+// The rest of the run is pinned to keyless, so this is the only coverage the
+// on-device path gets. It becomes a real assertion when the build supports
+// on-device AND Chrome reports the pack downloaded; otherwise it is skipped,
+// with the reason logged and the check left out of the result entirely. A skip
+// is reported as a skip -- it never counts as a pass.
+let onDeviceOk = null; // null = not asserted
+if (!supportsOnDevice) {
+  log("on-device translation: SKIPPED (build has no on-device support)");
+} else if (packState !== "available") {
+  log(`on-device translation: SKIPPED (pack zh->de is "${packState}", needs "available")`);
+} else {
+  await sw.evaluate(async () => {
+    const got = await chrome.storage.local.get("settings");
+    const s = got.settings || {};
+    s.defaultProviderId = "on-device";
+    await chrome.storage.local.set({ settings: s });
+  });
+  // 127.0.0.1 is already in autoTranslateDomains from 7d, so loading the page
+  // translates it via the real auto-translate path with on-device selected.
+  const page3 = await ctx.newPage();
+  await page3.goto(`http://127.0.0.1:${PORT}/`);
+  let od = { count: 0, errors: 0 };
+  for (let i = 0; i < 30; i++) {
+    od = await page3.evaluate(() => ({
+      count: document.querySelectorAll(".xlate-translation").length,
+      errors: document.querySelectorAll(".xlate-error").length,
+    }));
+    if (od.count >= 6 || od.errors >= 6) break;
+    await page3.waitForTimeout(1000);
+  }
+  onDeviceOk = od.count >= 6;
+  log(
+    "on-device translation:",
+    onDeviceOk
+      ? `OK (${od.count} translations)`
+      : `FAIL (${od.count} translations, ${od.errors} error markers)`
+  );
+  await page3.close();
+}
+
 const badge = await sw.evaluate(async () => await chrome.action.getBadgeText({}));
 log("toolbar badge:", JSON.stringify(badge));
 
@@ -320,7 +375,9 @@ const checks = {
   retranslate: retranslateOk,
   autoTranslate: autoOk,
 };
+if (onDeviceOk !== null) checks.onDevice = onDeviceOk;
 const pass = Object.values(checks).every(Boolean);
+if (onDeviceOk === null) log("skipped checks: onDevice (see reason above)");
 if (!pass) log("failed checks:", Object.keys(checks).filter((k) => !checks[k]).join(", "));
 console.log(pass ? "\nE2E RESULT: PASS" : "\nE2E RESULT: FAIL");
 process.exit(pass ? 0 : 1);
