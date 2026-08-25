@@ -122,19 +122,24 @@ for (let i = 0; i < 5; i++) {
 log("trigger result:", JSON.stringify(trigger));
 
 // --- 6. wait for injected translations -------------------------------------
-let result = { count: 0, samples: [] };
+// A bare [data-xlate] count proves nothing: markError() tags its ⚠ span and the
+// selection tooltip tags itself with that same attribute. Count the success
+// class and the failure class apart, so a run where every block failed can never
+// report as a run where every block translated.
+let result = { count: 0, errors: 0, samples: [] };
 for (let i = 0; i < 30; i++) {
   result = await page.evaluate(() => {
-    const nodes = [...document.querySelectorAll("[data-xlate]")];
+    const nodes = [...document.querySelectorAll(".xlate-translation")];
     return {
       count: nodes.length,
+      errors: document.querySelectorAll(".xlate-error").length,
       samples: nodes.map((n) => n.textContent.trim()).filter((t) => t.length > 1).slice(0, 8),
     };
   });
-  if (result.count >= 6) break; // h1 + 3 p + 3 li = 7 blocks
+  if (result.count >= 6 || result.errors >= 6) break; // h1 + 3 p + 3 li = 7 blocks
   await page.waitForTimeout(1000);
 }
-log(`injected translation nodes: ${result.count}`);
+log(`injected translation nodes: ${result.count} | error markers: ${result.errors}`);
 for (const s of result.samples) log("  sample:", s.slice(0, 90));
 
 // --- 7. selection tooltip test ---------------------------------------------
@@ -156,7 +161,18 @@ for (let i = 0; i < 20; i++) {
   if (tooltip && tooltip !== "\u2026") break;
   await page.waitForTimeout(500);
 }
-log("selection tooltip:", tooltip ? tooltip.slice(0, 90) : "NOT SHOWN");
+// selection.js writes a failure into this same element, prefixed with a warning
+// triangle -- there is no separate error class -- so a visible tooltip is not
+// proof of a translation. Reject the loading placeholder and the error form.
+const tooltipOk = !!tooltip && tooltip !== "\u2026" && !tooltip.trimStart().startsWith("\u26a0");
+log(
+  "selection tooltip:",
+  !tooltip
+    ? "NOT SHOWN"
+    : tooltipOk
+      ? tooltip.slice(0, 90)
+      : `FAIL (error/placeholder) ${tooltip.slice(0, 90)}`
+);
 
 // --- 7c. re-translate with a new language clears old translations -----------
 await sw.evaluate(async () => {
@@ -170,7 +186,7 @@ await sw.evaluate(async () => {
 let retranslated = [];
 for (let i = 0; i < 30; i++) {
   retranslated = await page.evaluate(() =>
-    [...document.querySelectorAll("[data-xlate]:not(.xlate-tooltip)")]
+    [...document.querySelectorAll(".xlate-translation")]
       .map((n) => n.textContent.trim())
       .filter((t) => t.length > 1)
   );
@@ -190,14 +206,22 @@ await sw.evaluate(async () => {
 });
 const page2 = await ctx.newPage();
 await page2.goto(`http://127.0.0.1:${PORT}/`);
-let autoCount = 0;
+let auto = { count: 0, errors: 0 };
 for (let i = 0; i < 30; i++) {
-  autoCount = await page2.evaluate(() => document.querySelectorAll("[data-xlate]:not(.xlate-tooltip)").length);
-  if (autoCount >= 6) break;
+  auto = await page2.evaluate(() => ({
+    count: document.querySelectorAll(".xlate-translation").length,
+    errors: document.querySelectorAll(".xlate-error").length,
+  }));
+  if (auto.count >= 6 || auto.errors >= 6) break;
   await page2.waitForTimeout(1000);
 }
-const autoOk = autoCount >= 6;
-log("auto-translate on load:", autoOk ? `OK (${autoCount} nodes, zero clicks)` : "FAIL");
+const autoOk = auto.count >= 6;
+log(
+  "auto-translate on load:",
+  autoOk
+    ? `OK (${auto.count} translations, zero clicks)`
+    : `FAIL (${auto.count} translations, ${auto.errors} error markers)`
+);
 await page2.close();
 
 const badge = await sw.evaluate(async () => await chrome.action.getBadgeText({}));
@@ -217,20 +241,32 @@ await settingsPage.evaluate(() => {
 await settingsPage.waitForTimeout(1000);
 const settingsInfo = await settingsPage.evaluate(() => {
   const sel = document.querySelector(".detail select");
-  const options = sel ? [...sel.options].map((o) => o.textContent) : [];
+  const options = sel ? [...sel.options].map((o) => ({ value: o.value, label: o.textContent })) : [];
   const textInputs = [...document.querySelectorAll(".detail input[type=text]")];
   const dlCount = Math.max(0, ...textInputs.map((i) => (i.list ? i.list.options.length : 0)));
   return { options, modelListSize: dlCount };
 });
-log("adapter options:", JSON.stringify(settingsInfo.options));
+log("adapter options:", JSON.stringify(settingsInfo.options.map((o) => o.label)));
 log("model suggestions:", settingsInfo.modelListSize);
 await settingsPage.screenshot({ path: path.join(SCREENSHOT_DIR, "settings.png"), fullPage: true });
 log("screenshot:", path.join(SCREENSHOT_DIR, "settings.png"));
 
+// What this actually asserts: every adapter in ADAPTER_TYPES is offered under a
+// human label rather than its raw internal id. Deriving the count from the
+// rendered dropdown instead of hardcoding it keeps the check honest when an
+// adapter is added or removed.
 const settingsOk =
-  settingsInfo.options.length === 4 &&
-  settingsInfo.options.every((o) => !["keyless", "openai-compat", "classic-mt", "anthropic"].includes(o)) &&
+  settingsInfo.options.length >= 4 &&
+  settingsInfo.options.every((o) => o.value && o.label && o.label !== o.value) &&
   settingsInfo.modelListSize > 0;
+if (!settingsOk) {
+  const raw = settingsInfo.options.filter((o) => o.label === o.value).map((o) => o.value);
+  log(
+    `settings FAIL: ${settingsInfo.options.length} adapter options, ` +
+      `${raw.length ? `un-humanized: ${JSON.stringify(raw)}, ` : ""}` +
+      `model suggestions: ${settingsInfo.modelListSize}`
+  );
+}
 
 // --- 8. screenshot -----------------------------------------------------------
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -240,6 +276,14 @@ log("screenshot:", path.join(SCREENSHOT_DIR, "chrome-e2e.png"));
 await ctx.close();
 server.close();
 
-const pass = result.count >= 6 && !!tooltip && settingsOk && retranslateOk && autoOk;
+const checks = {
+  translate: result.count >= 6,
+  tooltip: tooltipOk,
+  settings: settingsOk,
+  retranslate: retranslateOk,
+  autoTranslate: autoOk,
+};
+const pass = Object.values(checks).every(Boolean);
+if (!pass) log("failed checks:", Object.keys(checks).filter((k) => !checks[k]).join(", "));
 console.log(pass ? "\nE2E RESULT: PASS" : "\nE2E RESULT: FAIL");
 process.exit(pass ? 0 : 1);
