@@ -1,6 +1,7 @@
 import { LANGS } from "../common/langs.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
+import { deferTask, loadPopupContext } from "./popupInit.js";
 
 function fillLangs(sel, excludeAuto) {
   for (const l of LANGS) {
@@ -45,14 +46,15 @@ function localise() {
 // The Translator API needs user activation to fetch a language pack, and the
 // popup is the only extension context that reliably has it. Packs are
 // browser-level, so downloading here unlocks the offscreen document too.
-async function refreshPackState(sourceLang, targetLang) {
+async function refreshPackState(sourceLang, targetLang, currentSettings) {
   const box = document.getElementById("pack");
   const msg = document.getElementById("pack-msg");
   const btn = document.getElementById("pack-btn");
   const bar = document.getElementById("pack-progress");
 
-  const settings = await getSettings();
-  const provider = settings.providers.find((p) => p.id === settings.defaultProviderId);
+  const provider = currentSettings.providers.find(
+    (item) => item.id === currentSettings.defaultProviderId,
+  );
   if (!provider || provider.adapter !== "on-device" || !("Translator" in self)) {
     box.hidden = true;
     return;
@@ -114,6 +116,7 @@ async function refreshPackState(sourceLang, targetLang) {
 }
 
 async function init() {
+  const contextPromise = loadPopupContext({ getSettings, activeTab });
   localise();
   // Read from the manifest so this can't drift from the shipped version again
   // (it already had, silently, before this fix — manifest and footer disagreed).
@@ -124,7 +127,8 @@ async function init() {
   fillLangs(sourceSel, false);
   fillLangs(targetSel, true);
 
-  const s = await getSettings();
+  const { settings: s, tab } = await contextPromise;
+  let currentSettings = s;
   sourceSel.value = s.sourceLang;
   targetSel.value = s.targetLang;
   for (const p of s.providers.filter((p) => p.enabled)) {
@@ -140,7 +144,7 @@ async function init() {
   setActiveMode(s.displayMode || "translation");
 
   async function persist(extra) {
-    await browser.runtime.sendMessage({
+    const response = await browser.runtime.sendMessage({
       type: MSG.SAVE_SETTINGS,
       payload: {
         sourceLang: sourceSel.value,
@@ -149,14 +153,12 @@ async function init() {
         ...extra,
       },
     });
+    currentSettings = response.settings;
+    return currentSettings;
   }
-  sourceSel.onchange = () => persist();
-  targetSel.onchange = () => persist();
-  provSel.onchange = () => persist();
 
   // "Always translate this site" — hosts saved in settings, matched with
   // subdomains on load by the content script.
-  const tab = await activeTab();
   const host = (() => {
     try {
       return new URL(tab?.url || "").hostname;
@@ -169,7 +171,7 @@ async function init() {
   if (!host) autoRow.classList.add("disabled");
   autoBox.checked = !!host && (s.autoTranslateDomains || []).some((d) => domainMatches(host, d));
   autoBox.onchange = async () => {
-    const domains = (s.autoTranslateDomains || []).filter((d) => d !== host);
+    const domains = (currentSettings.autoTranslateDomains || []).filter((d) => d !== host);
     if (autoBox.checked) domains.push(host);
     await persist({ autoTranslateDomains: domains });
   };
@@ -214,9 +216,15 @@ async function init() {
     browser.runtime.openOptionsPage();
   };
 
-  await refreshPackState(sourceSel.value, targetSel.value);
-  sourceSel.addEventListener("change", () => refreshPackState(sourceSel.value, targetSel.value));
-  targetSel.addEventListener("change", () => refreshPackState(sourceSel.value, targetSel.value));
+  const queuePackRefresh = () => deferTask(
+    () => refreshPackState(sourceSel.value, targetSel.value, currentSettings),
+    () => { document.getElementById("pack").hidden = true; },
+  );
+
+  queuePackRefresh();
+  sourceSel.onchange = async () => { await persist(); queuePackRefresh(); };
+  targetSel.onchange = async () => { await persist(); queuePackRefresh(); };
+  provSel.onchange = async () => { await persist(); queuePackRefresh(); };
 }
 
 function setActiveMode(mode) {

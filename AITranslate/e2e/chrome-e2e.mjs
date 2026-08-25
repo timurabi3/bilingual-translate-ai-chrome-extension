@@ -89,7 +89,83 @@ log("extension id:", extId, "| sw url:", sw.url());
 const settings = await sw.evaluate(async () => await chrome.storage.local.get(null));
 log("sw storage round-trip OK:", JSON.stringify(settings).slice(0, 120));
 
-// --- 3b. pin the provider for this run --------------------------------------
+// --- 3b. popup bootstrap stays interactive while capability probing ---------
+// Give the popup a concrete on-device language pair, then hold the capability
+// probe open. Its controls must be wired first, and the initial load must read
+// settings only once even though the pack UI also needs the selected provider.
+await sw.evaluate(async () => {
+  const stored = await chrome.storage.local.get("settings");
+  await chrome.storage.local.set({
+    settings: {
+      ...(stored.settings || {}),
+      sourceLang: "zh",
+      targetLang: "de",
+      defaultProviderId: "on-device",
+    },
+  });
+});
+const popupPage = await ctx.newPage();
+await popupPage.addInitScript(() => {
+  const probe = {
+    getSettingsCount: 0,
+    translateListenerAt: null,
+    availabilityStartedAt: null,
+    availabilitySettledAt: null,
+    releaseAvailability: null,
+  };
+  window.__popupProbe = probe;
+
+  const sendMessage = chrome.runtime.sendMessage.bind(chrome.runtime);
+  chrome.runtime.sendMessage = (...args) => {
+    if (args[0]?.type === "GET_SETTINGS") probe.getSettingsCount += 1;
+    return sendMessage(...args);
+  };
+
+  let owner = HTMLElement.prototype;
+  let onclick = Object.getOwnPropertyDescriptor(owner, "onclick");
+  while (!onclick && (owner = Object.getPrototypeOf(owner))) {
+    onclick = Object.getOwnPropertyDescriptor(owner, "onclick");
+  }
+  Object.defineProperty(HTMLElement.prototype, "onclick", {
+    configurable: true,
+    enumerable: onclick.enumerable,
+    get() { return onclick.get.call(this); },
+    set(handler) {
+      if (this.id === "translate" && handler) probe.translateListenerAt = performance.now();
+      return onclick.set.call(this, handler);
+    },
+  });
+
+  window.Translator = {
+    availability() {
+      probe.availabilityStartedAt = performance.now();
+      return new Promise((resolve) => {
+        probe.releaseAvailability = () => {
+          probe.availabilitySettledAt = performance.now();
+          resolve("available");
+        };
+      });
+    },
+  };
+});
+await popupPage.goto(`chrome-extension://${extId}/popup/popup.html`);
+await popupPage.waitForFunction(() => window.__popupProbe?.availabilityStartedAt !== null);
+const popupProbe = await popupPage.evaluate(() => ({ ...window.__popupProbe }));
+const popupInteractive =
+  popupProbe.getSettingsCount === 1 &&
+  popupProbe.translateListenerAt !== null &&
+  popupProbe.translateListenerAt < popupProbe.availabilityStartedAt &&
+  popupProbe.availabilitySettledAt === null;
+log("popup bootstrap:", JSON.stringify(popupProbe));
+if (!popupInteractive) {
+  throw new Error(
+    "Popup did not perform exactly one settings read and wire #translate before Translator.availability() settled",
+  );
+}
+await popupPage.evaluate(() => window.__popupProbe.releaseAvailability());
+await popupPage.close();
+
+// --- 3c. pin the provider for this run --------------------------------------
 // This suite exercises the translation pipeline, not any one backend. Chrome's
 // on-device Translator needs a downloadable language pack, which a sandboxed or
 // offline machine cannot fetch, so leaving the default provider in place makes
