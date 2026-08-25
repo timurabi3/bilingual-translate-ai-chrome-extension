@@ -1,4 +1,5 @@
 import { MSG } from "../common/messages.js";
+import { resolveSourceLang } from "../common/langs.js";
 
 let tip = null;
 let token = 0; // guards against out-of-order async responses
@@ -64,7 +65,7 @@ async function onMouseUp() {
   try {
     const res = await browser.runtime.sendMessage({
       type: MSG.TRANSLATE_BLOCKS,
-      payload: { blocks: [text], sourceLang: "auto", targetLang: undefined },
+      payload: { blocks: [text], sourceLang: resolveSourceLang("auto"), targetLang: undefined },
     });
     if (myToken !== token) return; // a newer selection superseded this one
     t.textContent = res.ok ? res.translations[0] : `⚠ ${res.error}`;

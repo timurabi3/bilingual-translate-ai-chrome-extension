@@ -2,6 +2,7 @@ import { collectBlocks } from "../segment/segmenter.js";
 import { injectTranslation, removeAllTranslations, setDisplayMode } from "./inject.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
+import { resolveSourceLang } from "../common/langs.js";
 
 const BATCH = 20;
 
@@ -40,14 +41,15 @@ async function translatePage({ sourceLang, targetLang }) {
   if (translating) return;
   translating = true;
   try {
+    const resolvedSource = resolveSourceLang(sourceLang);
     const blocks = collectBlocks(document.body)
       .filter((b) => !b.el.hasAttribute("data-xlate-orig"))
       .sort((a, b) => viewportDistance(a.el) - viewportDistance(b.el));
 
     for (let i = 0; i < blocks.length; i += BATCH) {
-      await translateBatch(blocks.slice(i, i + BATCH), { sourceLang, targetLang });
+      await translateBatch(blocks.slice(i, i + BATCH), { sourceLang: resolvedSource, targetLang });
     }
-    observeMutations({ sourceLang, targetLang });
+    observeMutations({ sourceLang: resolvedSource, targetLang });
   } finally {
     translating = false;
   }
