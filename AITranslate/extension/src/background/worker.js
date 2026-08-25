@@ -48,7 +48,10 @@ async function handleMessage(msg) {
     case MSG.TEST_PROVIDER:
       try {
         const adapter = getAdapter(msg.payload.adapter);
-        const out = await adapter.translate(["Hello world"], "auto", "de", msg.payload);
+        // The on-device adapter rejects a literal "auto" (the Translator API
+        // needs a concrete source language); every other adapter accepts it.
+        const src = msg.payload.adapter === "on-device" ? "en" : "auto";
+        const out = await adapter.translate(["Hello world"], src, "de", msg.payload);
         return { ok: true, sample: out[0] };
       } catch (e) {
         return { ok: false, error: String(e.message || e) };

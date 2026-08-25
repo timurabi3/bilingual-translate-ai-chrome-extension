@@ -5,6 +5,7 @@ import { el, text, clear } from "../common/dom.js";
 // Human labels for the adapter dropdown. The value stays the internal adapter
 // id, the label is what a person actually understands.
 const ADAPTER_TYPES = [
+  { value: "on-device", label: "On-device (Chrome, private)", hint: "Runs locally via Chrome's built-in Translator API. No key, no signup, nothing ever leaves your device." },
   { value: "keyless", label: "Free (Google Translate)", hint: "Google's free endpoint. No key, no signup, works immediately." },
   { value: "openai-compat", label: "OpenAI-compatible (OpenAI, DeepSeek, Groq, Ollama…)", hint: "Any service that speaks the OpenAI /chat/completions API. Pick the model below or type your own." },
   { value: "classic-mt", label: "Classic MT (DeepL / Google Cloud)", hint: "Dedicated translation APIs instead of LLMs. Usually cheaper and faster for whole pages." },
@@ -208,7 +209,7 @@ function renderDetail() {
     })
   );
 
-  const adapterMeta = ADAPTER_TYPES.find((t) => t.value === p.adapter) || ADAPTER_TYPES[1];
+  const adapterMeta = ADAPTER_TYPES.find((t) => t.value === p.adapter) || ADAPTER_TYPES[0];
   host.appendChild(
     selectField("Adapter type", ADAPTER_TYPES, p.adapter, (v) => {
       p.adapter = v;
@@ -222,7 +223,11 @@ function renderDetail() {
   );
   host.appendChild(hint(adapterMeta.hint));
 
-  if (p.adapter !== "keyless") {
+  if (p.adapter === "keyless") {
+    host.appendChild(hint("No key needed — this is the free default."));
+  } else if (p.adapter === "on-device") {
+    host.appendChild(hint("No key, no network — translation runs locally using Chrome's built-in Translator API."));
+  } else {
     host.appendChild(
       field("API URL", p.apiUrl, (v) => {
         p.apiUrl = v;
@@ -266,8 +271,6 @@ function renderDetail() {
         }, "text", modelSuggestionsFor(p))
       );
     }
-  } else {
-    host.appendChild(hint("No key needed — this is the free default."));
   }
 
   const actions = document.createElement("div");
