@@ -24,7 +24,7 @@ describe("storage", () => {
   it("returns defaults when storage is empty", async () => {
     const s = await loadSettings();
     expect(s.targetLang).toBe(DEFAULT_SETTINGS.targetLang);
-    expect(s.displayMode).toBe("bilingual");
+    expect(s.displayMode).toBe(DEFAULT_SETTINGS.displayMode);
     expect(s.providers.some((p) => p.adapter === "keyless")).toBe(true);
     expect(s.defaultProviderId).toBeTruthy();
   });
@@ -34,7 +34,7 @@ describe("storage", () => {
     const s = await loadSettings();
     expect(s.targetLang).toBe("fr");
     // unspecified fields keep defaults
-    expect(s.displayMode).toBe("bilingual");
+    expect(s.displayMode).toBe(DEFAULT_SETTINGS.displayMode);
   });
 
   it("defaults to the on-device provider", () => {

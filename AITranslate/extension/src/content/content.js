@@ -8,6 +8,12 @@ const BATCH = 20;
 
 let translating = false;
 
+// Mirrors the popup's saved display-mode setting so every freshly injected
+// batch (page load, auto-translate, mutation-observer batches) renders in the
+// mode the user picked instead of always defaulting to bilingual. Seeded from
+// GET_SETTINGS below and kept in sync when the popup sends SET_DISPLAY_MODE.
+let currentDisplayMode = "translation";
+
 async function requestTranslate(texts, sourceLang, targetLang) {
   const res = await browser.runtime.sendMessage({
     type: MSG.TRANSLATE_BLOCKS,
@@ -49,6 +55,9 @@ async function translatePage({ sourceLang, targetLang }) {
     for (let i = 0; i < blocks.length; i += BATCH) {
       await translateBatch(blocks.slice(i, i + BATCH), { sourceLang: resolvedSource, targetLang });
     }
+    // Apply the user's saved display mode to the batch just injected — without
+    // this, every page load renders bilingual regardless of the setting.
+    setDisplayMode(document.body, currentDisplayMode);
     observeMutations({ sourceLang: resolvedSource, targetLang });
   } finally {
     translating = false;
@@ -92,6 +101,9 @@ function observeMutations(opts) {
       for (let i = 0; i < fresh.length; i += BATCH) {
         await translateBatch(fresh.slice(i, i + BATCH), opts);
       }
+      // Freshly injected nodes from lazy-loaded/dynamic content also need the
+      // saved display mode applied, or late content reverts to bilingual.
+      setDisplayMode(document.body, currentDisplayMode);
     }, 400);
   });
   observer.observe(document.body, { childList: true, subtree: true });
@@ -106,8 +118,11 @@ browser.runtime.onMessage.addListener(async (msg) => {
     return { ok: true };
   }
   if (msg.type === MSG.SET_DISPLAY_MODE) {
-    if (msg.payload.mode === "original") removeAllTranslations(document.body);
-    else setDisplayMode(document.body, msg.payload.mode);
+    currentDisplayMode = msg.payload.mode;
+    // All three modes are now plain visibility toggles on the existing DOM —
+    // "original" no longer force-removes translations, so switching back to
+    // "translation"/"bilingual" is instant and never needs a paid re-translate.
+    setDisplayMode(document.body, currentDisplayMode);
     return { ok: true };
   }
 });
@@ -118,6 +133,7 @@ browser.runtime.onMessage.addListener(async (msg) => {
   try {
     const res = await browser.runtime.sendMessage({ type: MSG.GET_SETTINGS });
     const s = res && res.settings;
+    if (s && s.displayMode) currentDisplayMode = s.displayMode;
     if (!s || !Array.isArray(s.autoTranslateDomains) || s.autoTranslateDomains.length === 0) return;
     if (s.autoTranslateDomains.some((d) => domainMatches(location.hostname, d))) {
       await translatePage({ sourceLang: s.sourceLang, targetLang: s.targetLang });

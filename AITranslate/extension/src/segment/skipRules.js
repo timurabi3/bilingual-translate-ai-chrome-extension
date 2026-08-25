@@ -5,6 +5,13 @@ export function shouldSkip(node) {
   if (SKIP_TAGS.has(node.tagName)) return true;
   if (node.isContentEditable || node.getAttribute("contenteditable") === "true") return true;
   if (node.hasAttribute("data-xlate")) return true; // our own injected/processed nodes
+  // The original's own text gets wrapped/marked with this class at injection
+  // time (see inject.js markOriginalText) so display mode can hide it on its
+  // own. Skip it here too: without this, the mutation observer sees the
+  // freshly-created wrapper span as newly-added content and re-translates it,
+  // forever (each re-translate wraps its text again, which fires the observer
+  // again).
+  if (node.classList.contains("xlate-original-text")) return true;
   const style = typeof getComputedStyle === "function" ? getComputedStyle(node) : null;
   if (style && (style.display === "none" || style.visibility === "hidden")) return true;
   return false;

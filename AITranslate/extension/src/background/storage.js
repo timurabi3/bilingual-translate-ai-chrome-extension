@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS = {
   defaultProviderId: "on-device",
   sourceLang: "auto",
   targetLang: "de",
-  displayMode: "bilingual", // "bilingual" | "original" | "translation"
+  displayMode: "translation", // "bilingual" | "original" | "translation"
   autoTranslateDomains: [],
 };
 

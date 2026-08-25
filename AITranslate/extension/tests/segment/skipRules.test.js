@@ -21,6 +21,11 @@ describe("shouldSkip", () => {
   it("skips already-translated nodes", () => {
     expect(shouldSkip(el(`<p data-xlate="1">x</p>`))).toBe(true);
   });
+  it("skips original-text markers (inject.js's markOriginalText output)", () => {
+    // Without this, the mutation observer would see the synthetic wrapper span
+    // markOriginalText() creates as "new" content and re-translate it forever.
+    expect(shouldSkip(el(`<span class="xlate-original-text">x</span>`))).toBe(true);
+  });
   it("does NOT skip a normal paragraph", () => {
     expect(shouldSkip(el(`<p>Hello world</p>`))).toBe(false);
   });

@@ -135,8 +135,9 @@ async function init() {
   }
   provSel.value = s.defaultProviderId;
 
-  // Reflect the saved display mode in the segmented control.
-  setActiveMode(s.displayMode || "bilingual");
+  // Reflect the saved display mode in the segmented control. Falls back to
+  // the same default as storage.js's DEFAULT_SETTINGS.displayMode.
+  setActiveMode(s.displayMode || "translation");
 
   async function persist(extra) {
     await browser.runtime.sendMessage({

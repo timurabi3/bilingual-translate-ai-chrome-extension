@@ -194,6 +194,19 @@ log(`injected translation nodes: ${result.count} | error markers: ${result.error
 for (const s of result.samples) log("  sample:", s.slice(0, 90));
 
 // --- 7. selection tooltip test ---------------------------------------------
+// Fresh installs now default to translation-only mode, which correctly hides
+// the Chinese original. Reveal both versions for this interaction so the test
+// selects visible source text instead of dispatching mouseup on display:none.
+const selectionMode = await sw.evaluate(async () => {
+  const tabs = await chrome.tabs.query({});
+  const tab = tabs.find((t) => t.url && t.url.includes("127.0.0.1:8741"));
+  if (!tab) return { error: "tab not found" };
+  return await chrome.tabs.sendMessage(tab.id, {
+    type: "SET_DISPLAY_MODE",
+    payload: { mode: "bilingual" },
+  });
+});
+log("selection test display mode:", JSON.stringify(selectionMode));
 await page.evaluate(() => {
   const p = document.querySelector("#p2");
   const range = document.createRange();
