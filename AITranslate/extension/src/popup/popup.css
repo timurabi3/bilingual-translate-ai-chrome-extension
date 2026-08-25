@@ -5,8 +5,8 @@
   --line: #3a3a3e;
   --text: #f4f4f6;
   --muted: #9a9aa2;
-  --accent: #e0457b;
-  --accent-2: #b5359a;
+  --accent: #4338CA;
+  --accent-2: #7C3AED;
   --blue: #4c9bff;
 }
 
@@ -24,13 +24,7 @@ body {
 
 /* App bar */
 .appbar { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
-.logo {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; border-radius: 9px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  font-size: 15px; font-weight: 700; color: #fff; line-height: 1;
-}
-.logo-a { font-size: 11px; transform: translateY(-3px); margin-left: -1px; }
+.logo { width: 30px; height: 30px; flex: 0 0 auto; display: block; }
 .title { font-size: 15px; font-weight: 600; flex: 1; }
 .free-pill {
   font-size: 10.5px; font-weight: 600; letter-spacing: .02em;

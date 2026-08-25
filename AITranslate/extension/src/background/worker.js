@@ -11,7 +11,7 @@ function setBadge(text) {
   try {
     if (browser.action?.setBadgeText) browser.action.setBadgeText({ text });
     if (browser.action?.setBadgeBackgroundColor && text) {
-      browser.action.setBadgeBackgroundColor({ color: "#e0457b" });
+      browser.action.setBadgeBackgroundColor({ color: "#4338CA" });
     }
   } catch {
     // Badges are cosmetic; never let them break the worker.
