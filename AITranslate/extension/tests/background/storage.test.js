@@ -52,4 +52,33 @@ describe("storage", () => {
     expect(out.defaultProviderId).toBe("keyless");
     expect(out.providers.some((p) => p.adapter === "on-device")).toBe(true);
   });
+
+  it("migrates a pre-1.1 bilingual install to translation once", async () => {
+    await browser.storage.local.set({
+      settings: {
+        settingsSchemaVersion: 1,
+        providers: [{ id: "keyless", name: "Free", adapter: "keyless", enabled: true }],
+        defaultProviderId: "keyless",
+        displayMode: "bilingual",
+      },
+    });
+
+    const migrated = await loadSettings();
+    expect(migrated.settingsSchemaVersion).toBe(2);
+    expect(migrated.displayMode).toBe("translation");
+    expect((await browser.storage.local.get("settings")).settings.displayMode).toBe("translation");
+  });
+
+  it("preserves a post-migration user choice", async () => {
+    await browser.storage.local.set({
+      settings: {
+        settingsSchemaVersion: 2,
+        providers: [{ id: "keyless", name: "Free", adapter: "keyless", enabled: true }],
+        defaultProviderId: "keyless",
+        displayMode: "bilingual",
+      },
+    });
+
+    expect((await loadSettings()).displayMode).toBe("bilingual");
+  });
 });
