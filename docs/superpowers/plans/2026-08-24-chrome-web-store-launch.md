@@ -421,6 +421,132 @@ Found by the project's own E2E test hanging on step 7c.
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
+### H. Task 10.5 — the "文A" mark and the old magenta palette are still hardcoded in the popup and settings UI (new interstitial task, required before Task 12)
+
+Found while independently verifying Task 10. Task 10 replaced the *toolbar/extensions-page* icon files (`icons/icon-*.png`, `icons/icon.svg`). It did not touch two other places carrying the old identity:
+
+1. **The literal glyph mark.** `src/popup/popup.html` and `src/settings/settings.html` both hardcode `<span class="logo">文<span class="logo-a">A</span></span>` — the exact Chinese-character-plus-Latin-A pairing that is the direct visual collision with Immersive Translate's logo the user asked to fix. This is rendered as real text in both the popup header and the settings sidebar, so a user sees it on every single open, regardless of what the toolbar icon looks like.
+2. **The old magenta/pink theme.** Both `popup.css` and `settings.css` define `--accent: #e0457b; --accent-2: #b5359a;` and use it throughout — the logo background gradient, primary buttons, focus rings, selected-provider borders, checkboxes' `accent-color`. `src/background/worker.js` hardcodes the same `#e0457b` for the toolbar error badge. None of this matches the new icon's indigo/violet/mint palette (`#4338CA` → `#7C3AED`, mint `#5EEAD4`), so shipping Task 10 alone would leave the toolbar icon on the new palette while the entire in-app UI stays on the old one — a visibly unfinished-looking split identity, and the in-app mark would still carry the exact collision the user asked to fix.
+
+Confirmed by exhaustive grep that this is the complete scope: `content.css` (the on-page translation styling, visible on every translated page) uses an unrelated neutral blue/red and needs no change; no other file references the old hex or the `文`/`logo-a` markup.
+
+**Files:**
+- Modify: `AITranslate/extension/src/popup/popup.html`
+- Modify: `AITranslate/extension/src/popup/popup.css`
+- Modify: `AITranslate/extension/src/settings/settings.html`
+- Modify: `AITranslate/extension/src/settings/settings.css`
+- Modify: `AITranslate/extension/src/background/worker.js`
+
+- [ ] **Step 1: Replace the popup's text mark with the real icon**
+
+In `popup.html`, replace:
+```html
+    <span class="logo">文<span class="logo-a">A</span></span>
+```
+with:
+```html
+    <img class="logo" src="../icons/icon-64.png" alt="Bilingual Translate" />
+```
+(64px source for a 30px display box — crisp at 2x on retina. Path is dist-relative: `popup/popup.html` → `../icons/` matches the build output layout already verified in Task 10 — `icons/` sits alongside `popup/`, `settings/`, `background/`, `content/`, `offscreen/` in both `dist/chrome/` and `dist/safari/`.)
+
+In `popup.css`, replace the `.logo`/`.logo-a` block:
+```css
+.logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  font-size: 15px; font-weight: 700; color: #fff; line-height: 1;
+}
+.logo-a { font-size: 11px; transform: translateY(-3px); margin-left: -1px; }
+```
+with:
+```css
+.logo { width: 30px; height: 30px; flex: 0 0 auto; display: block; }
+```
+No `border-radius` here — the PNG already has its rounded corners baked in with real alpha (Task 10/11), so clipping it again in CSS is redundant at best and a mismatched double-round at worst. `.logo-a` is deleted outright: nothing references it once the text content is gone.
+
+- [ ] **Step 2: The same replacement in settings**
+
+In `settings.html`, replace:
+```html
+        <span class="logo">文<span class="logo-a">A</span></span>
+```
+with:
+```html
+        <img class="logo" src="../icons/icon-96.png" alt="Bilingual Translate" />
+```
+(96px source for a 38px display box — comfortably over 2x.)
+
+In `settings.css`, replace the `.logo`/`.logo-a` block:
+```css
+.logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 11px; flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  font-size: 19px; font-weight: 700; color: #fff;
+}
+.logo-a { font-size: 13px; transform: translateY(-4px); }
+```
+with:
+```css
+.logo { width: 38px; height: 38px; flex: 0 0 auto; display: block; }
+```
+
+- [ ] **Step 3: Retheme both `:root` blocks to match the new icon**
+
+In both `popup.css` and `settings.css`, change:
+```css
+  --accent: #e0457b;
+  --accent-2: #b5359a;
+```
+to:
+```css
+  --accent: #4338CA;
+  --accent-2: #7C3AED;
+```
+Every other `:root` variable (`--bg`, `--card`, `--line`, `--text`, `--muted`, `--blue`, `--green`, etc.) stays exactly as-is — this is a two-line change per file, not a redesign. Every rule that already references `var(--accent)`/`var(--accent-2)` (buttons, focus rings, checkboxes, the selected-provider border) picks up the new color automatically; do not hand-edit those individual rules.
+
+- [ ] **Step 4: Match the toolbar badge color**
+
+In `worker.js`, change:
+```js
+      browser.action.setBadgeBackgroundColor({ color: "#e0457b" });
+```
+to:
+```js
+      browser.action.setBadgeBackgroundColor({ color: "#4338CA" });
+```
+
+- [ ] **Step 5: Confirm nothing was missed**
+
+```bash
+cd AITranslate/extension && grep -rn "e0457b\|b5359a\|logo-a" src/ && echo "FOUND STALE REFS — fix before proceeding" || echo "clean"
+```
+Expected: `clean`.
+
+- [ ] **Step 6: Build and visually confirm**
+
+```bash
+cd AITranslate/extension && npm test && npm run build:chrome && npm run build:safari
+```
+Expected: 93 tests still pass (this task changes no logic, only markup/CSS/one color literal — no new tests needed); both builds succeed. Then open `dist/chrome/popup/popup.html` and `dist/chrome/settings/settings.html` directly in a browser tab (or via the same Chrome-for-Testing pattern used elsewhere in this plan) and confirm: the popup header and settings sidebar now show the real stacked-bars icon, not "文A"; buttons, the selected-provider border, and checkboxes render in indigo/violet, not magenta/pink.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add AITranslate/extension/src/popup/popup.html AITranslate/extension/src/popup/popup.css AITranslate/extension/src/settings/settings.html AITranslate/extension/src/settings/settings.css AITranslate/extension/src/background/worker.js
+git commit -m "fix(ui): replace the 文A text mark and old magenta palette with the new icon
+
+Task 10 only replaced the toolbar/extensions-page icon files. The popup
+and settings pages still hardcoded the literal glyph pairing that
+collided with Immersive Translate's logo, plus the old #e0457b/#b5359a
+theme throughout both pages' buttons, focus states, and the toolbar
+error badge — leaving the in-app UI on a different identity than the
+toolbar icon.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+```
+
 ---
 
 ## File Structure
