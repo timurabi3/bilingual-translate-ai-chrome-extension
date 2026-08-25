@@ -9,11 +9,40 @@ function supported() {
   return "Translator" in self;
 }
 
+// Translator.create()/translate() don't accept an AbortSignal (unlike every
+// fetch-based adapter in this codebase, which all use AbortSignal.timeout),
+// so a Promise.race timeout is the only way to bound them. Without this, an
+// uncached language pair hangs the request forever — and since content.js's
+// translatePage() only clears its `translating` flag in a finally block
+// after this promise settles, an unbounded hang here silently wedges the
+// whole page against ever translating again.
+const CREATE_TIMEOUT_MS = 8000;
+const TRANSLATE_TIMEOUT_MS = 30000; // matches FETCH_TIMEOUT_MS in the other adapters
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`on-device: ${label} timed out after ${ms / 1000}s`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function getTranslator(sourceLanguage, targetLanguage) {
   const key = `${sourceLanguage}|${targetLanguage}`;
   const cached = translators.get(key);
   if (cached) return cached;
-  const t = await Translator.create({ sourceLanguage, targetLanguage });
+
+  const state = await Translator.availability({ sourceLanguage, targetLanguage });
+  if (state !== "available") {
+    throw new Error(
+      `on-device: ${sourceLanguage} → ${targetLanguage} needs its language pack downloaded first. Open the popup to download it.`
+    );
+  }
+  const t = await withTimeout(
+    Translator.create({ sourceLanguage, targetLanguage }),
+    CREATE_TIMEOUT_MS,
+    "translator setup"
+  );
   translators.set(key, t);
   return t;
 }
@@ -39,7 +68,9 @@ async function handleTranslate(payload) {
     const { blocks, sourceLang, targetLang } = payload;
     const t = await getTranslator(sourceLang, targetLang);
     const translations = [];
-    for (const b of blocks) translations.push(await t.translate(b));
+    for (const b of blocks) {
+      translations.push(await withTimeout(t.translate(b), TRANSLATE_TIMEOUT_MS, "translate"));
+    }
     return { ok: true, translations };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
