@@ -16,7 +16,11 @@ export const MSG = {
   TRANSLATE_TAB: "TRANSLATE_TAB", // popup -> background: {tabId, ...payload}
   SET_TAB_DISPLAY_MODE: "SET_TAB_DISPLAY_MODE", // popup -> background: {tabId, mode}
   COVERAGE_TAB_GET: "COVERAGE_TAB_GET", // popup -> background: {tabId}
+  // Image/canvas OCR. Text baked into a picture is unreachable by any DOM work,
+  // so it is recognized locally and then translated like any other text.
+  OCR_RECOGNIZE: "OCR_RECOGNIZE", // content -> background: {source, sourceLang, targetLang}
   // On-device Translator API (Chrome only, runs in the offscreen document).
   OD_TRANSLATE: "OD_TRANSLATE", // {blocks, sourceLang, targetLang} -> {ok, translations}
   OD_AVAILABILITY: "OD_AVAILABILITY", // {sourceLang, targetLang} -> {ok, state}
+  OD_OCR_RECOGNIZE: "OD_OCR_RECOGNIZE", // {image, language, crop} -> {ok, blocks, imageWidth, imageHeight}
 };

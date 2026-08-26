@@ -2,9 +2,37 @@ import { getAdapter } from "../adapters/registry.js";
 import { loadSettings, saveSettings } from "./storage.js";
 import { createDispatcher } from "./dispatch.js";
 import { aggregateCoverage, sendToAllFrames } from "./frameMessaging.js";
+import { askOffscreen } from "./offscreenClient.js";
+import { createOcrService } from "./ocrService.js";
 import { MSG } from "../common/messages.js";
 
 const dispatcher = createDispatcher({ getAdapter, getSettings: loadSettings });
+
+// Fetching the bytes directly keeps the image at full resolution, which is what
+// makes small banner text readable at all. Built in chunks because spreading a
+// multi-megabyte array into String.fromCharCode blows the argument limit.
+async function fetchImageAsDataUrl(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`ocr image: HTTP ${response.status}`);
+  const blob = await response.blob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return `data:${blob.type || "application/octet-stream"};base64,${btoa(binary)}`;
+}
+
+async function captureVisible(windowId) {
+  return browser.tabs.captureVisibleTab(windowId, { format: "png" });
+}
+
+const ocrService = createOcrService({
+  sendOffscreen: ({ type, payload }) => askOffscreen(type, payload),
+  translateUnits: (payload) => dispatcher.translateUnits(payload),
+  fetchImage: fetchImageAsDataUrl,
+  captureVisible,
+});
 
 // Toolbar badge: "!" when a translation request failed, cleared on success.
 // A silent error count matters more than being pretty.
@@ -29,7 +57,7 @@ function setBadge(text) {
 // an eventual `undefined`, it could race the offscreen document's real
 // answer and the caller would see `undefined` instead of a translation. See
 // offscreen.js for the mirror-image rule.
-const OFFSCREEN_OWNED = new Set([MSG.OD_TRANSLATE, MSG.OD_AVAILABILITY]);
+const OFFSCREEN_OWNED = new Set([MSG.OD_TRANSLATE, MSG.OD_AVAILABILITY, MSG.OD_OCR_RECOGNIZE]);
 
 // webNavigation.getAllFrames is the only way to learn every frame id in a tab.
 // Where it is unavailable (Safari builds drop the permission) we can still
@@ -40,8 +68,16 @@ const frameTransport = {
   sendMessage: (tabId, message, options) => browser.tabs.sendMessage(tabId, message, options),
 };
 
-async function handleMessage(msg) {
+async function handleMessage(msg, sender) {
   switch (msg.type) {
+    case MSG.OCR_RECOGNIZE:
+      try {
+        // sender identifies the tab/frame the image lives in, which decides
+        // whether a viewport-crop fallback is even meaningful.
+        return await ocrService.recognize({ ...msg.payload, sender });
+      } catch (e) {
+        return { ok: false, error: String(e.message || e) };
+      }
     case MSG.TRANSLATE_BLOCKS:
       try {
         const translations = await dispatcher.translateBlocks(msg.payload);
@@ -99,9 +135,9 @@ async function handleMessage(msg) {
   }
 }
 
-browser.runtime.onMessage.addListener((msg) => {
+browser.runtime.onMessage.addListener((msg, sender) => {
   if (OFFSCREEN_OWNED.has(msg?.type)) return undefined;
-  return handleMessage(msg);
+  return handleMessage(msg, sender);
 });
 
 // Keyboard shortcut (Alt+A / ⌥A, rebindable in chrome://extensions/shortcuts).

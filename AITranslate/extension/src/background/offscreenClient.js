@@ -25,7 +25,7 @@ export async function ensureOffscreen() {
       url: OFFSCREEN_URL,
       reasons: ["WORKERS"],
       justification:
-        "Runs the Chrome built-in Translator API, which is unavailable in extension service workers.",
+        "Runs local translation and OCR workers outside the extension service worker.",
     })
     .finally(() => {
       creating = null;

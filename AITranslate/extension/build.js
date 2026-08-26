@@ -70,6 +70,43 @@ for (const f of fs.readdirSync("icons")) {
   if (f.endsWith(".png")) fs.copyFileSync(path.join("icons", f), path.join(OUT, "icons", f));
 }
 
+// Tesseract's worker, WASM cores and trained data ship inside the extension.
+// Loading any of them from a CDN would break the privacy promise, and the
+// Manifest V3 CSP forbids remote code from executing at all.
+const OCR_ASSETS = [
+  ["node_modules/tesseract.js/dist/worker.min.js", "ocr/worker.min.js"],
+  ["node_modules/tesseract.js-core/tesseract-core.wasm.js", "ocr/core/tesseract-core.wasm.js"],
+  ["node_modules/tesseract.js-core/tesseract-core-simd.wasm.js", "ocr/core/tesseract-core-simd.wasm.js"],
+  ["node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js", "ocr/core/tesseract-core-lstm.wasm.js"],
+  [
+    "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+    "ocr/core/tesseract-core-simd-lstm.wasm.js",
+  ],
+  [
+    "node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js",
+    "ocr/core/tesseract-core-relaxedsimd.wasm.js",
+  ],
+  [
+    "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js",
+    "ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js",
+  ],
+  ["node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", "ocr/lang/eng.traineddata.gz"],
+  [
+    "node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz",
+    "ocr/lang/chi_sim.traineddata.gz",
+  ],
+  [
+    "node_modules/@tesseract.js-data/chi_tra/4.0.0_best_int/chi_tra.traineddata.gz",
+    "ocr/lang/chi_tra.traineddata.gz",
+  ],
+];
+
+for (const [source, relativeDestination] of OCR_ASSETS) {
+  const destination = path.join(OUT, relativeDestination);
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  fs.copyFileSync(source, destination);
+}
+
 // Copy locale catalogs if present.
 if (fs.existsSync("_locales")) {
   fs.cpSync("_locales", path.join(OUT, "_locales"), { recursive: true });
