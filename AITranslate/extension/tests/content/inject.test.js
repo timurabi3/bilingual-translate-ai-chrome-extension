@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { injectTranslation, removeAllTranslations, setDisplayMode } from "../../src/content/inject.js";
+import { collectBlocks } from "../../src/segment/segmenter.js";
 
 function root(html) {
   const d = document.createElement("div");
@@ -30,6 +31,24 @@ describe("injectTranslation — block context", () => {
 });
 
 describe("injectTranslation — inline / layout-sensitive contexts", () => {
+  it("translates a mixed-markup link through the legacy facade without dropping text", () => {
+    const r = root(`<a id="buy" href="/buy">立即 <b>购买</b> 商品</a>`);
+    const link = r.querySelector("#buy");
+    const [block] = collectBlocks(r);
+
+    // content.js currently translates and injects these facade blocks by `el`.
+    // A single block is essential: duplicate A anchors make later units no-op.
+    expect(block).toMatchObject({ text: "立即 购买 商品", el: link });
+    expect(block.units.map((unit) => unit.text)).toEqual(["立即", "购买", "商品"]);
+    injectTranslation(block.el, "Jetzt kaufen");
+    setDisplayMode(r, "translation");
+
+    expect(r.querySelector("#buy")).toBe(link);
+    expect(link.getAttribute("href")).toBe("/buy");
+    expect(link.querySelectorAll(".xlate-original-text")).toHaveLength(3);
+    expect(link.querySelector("[data-xlate]").textContent).toBe("Jetzt kaufen");
+  });
+
   it("appends an inline span inside flex-row items (no new sibling)", () => {
     const r = root(`<div style="display:flex"><div id="o">电脑</div></div>`);
     const orig = r.querySelector("#o");

@@ -15,12 +15,12 @@ describe("collectBlocks", () => {
     expect(blocks.map((b) => b.text)).toEqual(["Hello", "Title", "Item"]);
   });
 
-  it("exposes each inline text node through the compatibility facade", () => {
+  it("keeps inline markup in one renderer-compatible block", () => {
     const r = root(`<p>Click <a href="#">here</a> now</p>`);
     const blocks = collectBlocks(r);
-    expect(blocks.map((b) => b.text)).toEqual(["Click", "here", "now"]);
-    expect(blocks[1].el.tagName).toBe("A");
-    expect(blocks.every((b) => b.unit.kind === "dom-text")).toBe(true);
+    expect(blocks.map((b) => b.text)).toEqual(["Click here now"]);
+    expect(blocks[0].el.tagName).toBe("P");
+    expect(blocks[0].units).toHaveLength(3);
   });
 
   it("skips scripts, prices, and empty nodes", () => {
@@ -79,10 +79,12 @@ describe("collectBlocks", () => {
     expect(blocks.map((b) => b.text)).toEqual(["电脑", "手机", "家电"]);
   });
 
-  it("keeps inline children as exact text-node units", () => {
+  it("groups inline children under one unique render anchor", () => {
     const r = root(`<a>立即 <b>购买</b> 商品</a>`);
     const blocks = collectBlocks(r);
-    expect(blocks.map((b) => b.text)).toEqual(["立即", "购买", "商品"]);
+    expect(blocks.map((b) => b.text)).toEqual(["立即 购买 商品"]);
+    expect(blocks[0].el.tagName).toBe("A");
+    expect(blocks[0].units.map((unit) => unit.text)).toEqual(["立即", "购买", "商品"]);
   });
 
   it("collects the root element itself when it is a leaf block", () => {
@@ -108,10 +110,10 @@ describe("collectBlocks", () => {
     expect(blocks.map((b) => b.text)).toEqual(["第一段", "第二段"]);
   });
 
-  it("keeps sibling formatting spans as independent, reversible units", () => {
+  it("merges sibling formatting spans for the legacy renderer", () => {
     const r = root(`<div><span>免费</span><span>注册</span></div>`);
     const blocks = collectBlocks(r);
-    expect(blocks.map((b) => b.text)).toEqual(["免费", "注册"]);
+    expect(blocks.map((b) => b.text)).toEqual(["免费注册"]);
   });
 
   it("still splits anchor children into separate units", () => {
@@ -124,5 +126,10 @@ describe("collectBlocks", () => {
     const r = root(`<div style="display:none"><p>hidden</p></div><p>visible</p>`);
     const blocks = collectBlocks(r);
     expect(blocks.map((b) => b.text)).toEqual(["visible"]);
+  });
+
+  it("excludes SVG labels from the legacy renderer facade", () => {
+    const r = root(`<svg><text>标签</text></svg>`);
+    expect(collectBlocks(r)).toEqual([]);
   });
 });
