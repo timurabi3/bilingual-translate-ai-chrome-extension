@@ -15,6 +15,7 @@ it("reuses one worker for repeated Chinese recognition", async () => {
   await engine.recognize("data:image/png;base64,AA==", { language: "zh-CN" });
   await engine.recognize("data:image/png;base64,AA==", { language: "zh-CN" });
   expect(factory).toHaveBeenCalledTimes(1);
+  expect(factory).toHaveBeenCalledWith("chi_sim", 1, expect.objectContaining({ workerBlobURL: false }));
   expect(worker.recognize).toHaveBeenCalledTimes(2);
   expect(worker.recognize).toHaveBeenCalledWith("data:image/png;base64,AA==", {}, { text: true, blocks: true });
 });
@@ -32,7 +33,7 @@ it("normalizes confidence and bounding boxes", async () => {
   ]);
 });
 
-it("keeps readable v7 blocks at the real browser confidence", async () => {
+it("keeps low-confidence v7 blocks opt-in", async () => {
   const factory = vi.fn(async () => ({
     recognize: async () => ({
       data: {
@@ -55,7 +56,9 @@ it("keeps readable v7 blocks at the real browser confidence", async () => {
   }));
   const engine = createTesseractEngine({ createWorker: factory, runtimeUrl: (path) => path });
 
-  await expect(engine.recognize("image", { language: "zh-CN" })).resolves.toEqual([
+  await expect(engine.recognize("image", { language: "zh-CN" })).resolves.toEqual([]);
+  await expect(engine.recognize("image", { language: "zh-CN", minConfidence: 0.75 })).resolves.toEqual([]);
+  await expect(engine.recognize("image", { language: "zh-CN", minConfidence: 0.2 })).resolves.toEqual([
     { text: "本", confidence: 0.26, rect: { x: 301, y: 81, width: 19, height: 21 } },
   ]);
 });
