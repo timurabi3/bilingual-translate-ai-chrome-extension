@@ -41,9 +41,26 @@ function status(text) {
   el.hidden = !text;
 }
 
+// Messages that must reach every frame, not just the top document. The worker
+// owns the fan-out because only it can enumerate frame ids (webNavigation).
+const TAB_FANOUT = {
+  [MSG.TRIGGER_TRANSLATE]: MSG.TRANSLATE_TAB,
+  [MSG.SET_DISPLAY_MODE]: MSG.SET_TAB_DISPLAY_MODE,
+  [MSG.COVERAGE_GET]: MSG.COVERAGE_TAB_GET,
+};
+
 async function sendToActiveTab(message) {
   const tab = await activeTab();
-  await browser.tabs.sendMessage(tab.id, message);
+  const fanout = TAB_FANOUT[message.type];
+  if (!fanout) return browser.tabs.sendMessage(tab.id, message);
+  const response = await browser.runtime.sendMessage({
+    type: fanout,
+    payload: { tabId: tab.id, ...(message.payload || {}) },
+  });
+  // Every frame failing means the page is genuinely unreachable; the callers
+  // turn that into the "can't reach this page" status.
+  if (!response?.ok) throw new Error(response?.error || "no frame in this tab could be reached");
+  return response;
 }
 
 // Replace [data-i18n] text with the localised message; the inline English

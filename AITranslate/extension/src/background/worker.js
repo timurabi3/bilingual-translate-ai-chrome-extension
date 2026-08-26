@@ -1,6 +1,7 @@
 import { getAdapter } from "../adapters/registry.js";
 import { loadSettings, saveSettings } from "./storage.js";
 import { createDispatcher } from "./dispatch.js";
+import { aggregateCoverage, sendToAllFrames } from "./frameMessaging.js";
 import { MSG } from "../common/messages.js";
 
 const dispatcher = createDispatcher({ getAdapter, getSettings: loadSettings });
@@ -30,6 +31,15 @@ function setBadge(text) {
 // offscreen.js for the mirror-image rule.
 const OFFSCREEN_OWNED = new Set([MSG.OD_TRANSLATE, MSG.OD_AVAILABILITY]);
 
+// webNavigation.getAllFrames is the only way to learn every frame id in a tab.
+// Where it is unavailable (Safari builds drop the permission) we can still
+// address the top document, so degrade to that rather than failing outright.
+const frameTransport = {
+  getAllFrames: async ({ tabId }) =>
+    (await browser.webNavigation?.getAllFrames({ tabId })) || [{ frameId: 0 }],
+  sendMessage: (tabId, message, options) => browser.tabs.sendMessage(tabId, message, options),
+};
+
 async function handleMessage(msg) {
   switch (msg.type) {
     case MSG.TRANSLATE_BLOCKS:
@@ -50,6 +60,25 @@ async function handleMessage(msg) {
         setBadge("!");
         return { ok: false, error: String(e.message || e) };
       }
+    case MSG.TRANSLATE_TAB: {
+      const { tabId, ...payload } = msg.payload || {};
+      const frames = await sendToAllFrames(tabId, { type: MSG.TRIGGER_TRANSLATE, payload }, frameTransport);
+      return { ok: frames.some((frame) => frame.ok), frames };
+    }
+    case MSG.SET_TAB_DISPLAY_MODE: {
+      const { tabId, mode } = msg.payload || {};
+      const frames = await sendToAllFrames(
+        tabId,
+        { type: MSG.SET_DISPLAY_MODE, payload: { mode } },
+        frameTransport
+      );
+      return { ok: frames.some((frame) => frame.ok), frames };
+    }
+    case MSG.COVERAGE_TAB_GET: {
+      const { tabId } = msg.payload || {};
+      const frames = await sendToAllFrames(tabId, { type: MSG.COVERAGE_GET }, frameTransport);
+      return { ok: true, coverage: aggregateCoverage(frames) };
+    }
     case MSG.GET_SETTINGS:
       return { ok: true, settings: await loadSettings() };
     case MSG.SAVE_SETTINGS:
@@ -83,8 +112,9 @@ if (browser.commands?.onCommand) {
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id == null) return;
-      // Empty payload: content script falls back to the saved languages.
-      await browser.tabs.sendMessage(tab.id, { type: MSG.TRIGGER_TRANSLATE, payload: {} });
+      // Empty payload: content script falls back to the saved languages. Fan out
+      // so the shortcut reaches iframe content too, not just the top document.
+      await sendToAllFrames(tab.id, { type: MSG.TRIGGER_TRANSLATE, payload: {} }, frameTransport);
     } catch {
       // No content script (chrome:// pages, Web Store, …) — nothing to do.
     }

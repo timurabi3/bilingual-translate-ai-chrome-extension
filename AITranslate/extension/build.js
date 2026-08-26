@@ -17,6 +17,7 @@ const ENTRIES = {
   "background/worker.js": "src/background/worker.js",
   "content/content.js": "src/content/content.js",
   "content/selection.js": "src/content/selection.js",
+  "content/shadowHook.js": "src/content/shadowHook.js",
   "popup/popup.js": "src/popup/popup.js",
   "settings/settings.js": "src/settings/settings.js",
   "offscreen/offscreen.js": "src/offscreen/offscreen.js",
@@ -79,12 +80,23 @@ const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
 manifest.background = { service_worker: "background/worker.js" };
 manifest.action.default_popup = "popup/popup.html";
 manifest.options_ui.page = "settings/settings.html";
-manifest.content_scripts[0].js = ["content/content.js", "content/selection.js"];
-manifest.content_scripts[0].css = ["content/content.css"];
+// Look the entries up by role instead of by index: the MAIN-world hook is
+// declared first so it patches attachShadow before page scripts run, and a
+// hardcoded [0] would silently rewrite the wrong entry.
+const mainWorldScript = manifest.content_scripts.find((entry) => entry.world === "MAIN");
+const isolatedScript = manifest.content_scripts.find((entry) => entry.world !== "MAIN");
+isolatedScript.js = ["content/content.js", "content/selection.js"];
+isolatedScript.css = ["content/content.css"];
+if (mainWorldScript) mainWorldScript.js = ["content/shadowHook.js"];
 
 if (TARGET === "safari") {
   // Safari has no chrome.offscreen; declaring the permission would be a dead entry.
   manifest.permissions = manifest.permissions.filter((p) => p !== "offscreen");
+  // Safari does not support world: "MAIN" content scripts. Drop the hook rather
+  // than ship an entry it would reject; the registry still scans the document
+  // and any open shadow roots that already exist, it just cannot be told about
+  // roots attached later.
+  manifest.content_scripts = manifest.content_scripts.filter((entry) => entry.world !== "MAIN");
 }
 
 fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2));

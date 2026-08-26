@@ -10,6 +10,12 @@ export const MSG = {
   COVERAGE_GET: "COVERAGE_GET", // popup/devtools -> content
   COVERAGE_RESET: "COVERAGE_RESET", // popup/devtools -> content
   COVERAGE_RETRY_FAILED: "COVERAGE_RETRY_FAILED", // popup/devtools -> content
+  // Tab-level fan-out. The popup addresses a whole tab and the worker relays to
+  // every frame: a frameless sendMessage only ever reaches the top document, so
+  // iframe content would silently stay untranslated.
+  TRANSLATE_TAB: "TRANSLATE_TAB", // popup -> background: {tabId, ...payload}
+  SET_TAB_DISPLAY_MODE: "SET_TAB_DISPLAY_MODE", // popup -> background: {tabId, mode}
+  COVERAGE_TAB_GET: "COVERAGE_TAB_GET", // popup -> background: {tabId}
   // On-device Translator API (Chrome only, runs in the offscreen document).
   OD_TRANSLATE: "OD_TRANSLATE", // {blocks, sourceLang, targetLang} -> {ok, translations}
   OD_AVAILABILITY: "OD_AVAILABILITY", // {sourceLang, targetLang} -> {ok, state}
