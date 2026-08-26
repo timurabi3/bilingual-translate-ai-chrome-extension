@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node chrome-e2e.mjs",
+    "audit:taobao": "node coverage-audit.mjs https://www.taobao.com/"
   },
   "keywords": [],
   "author": "",
