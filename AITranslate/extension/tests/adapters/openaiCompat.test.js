@@ -54,6 +54,18 @@ describe("openai-compat adapter", () => {
     expect(body.thinking).toEqual({ type: "disabled" });
   });
 
+  it("lets provider request extras override standard temperature", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(chatResponse("1. Hallo"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await openaiCompatAdapter.translate(["Hello"], "en", "de", {
+      ...CONFIG,
+      requestExtras: { temperature: 0.7 },
+    });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).temperature).toBe(0.7);
+  });
+
   it("keeps temperature zero for existing presets", async () => {
     const fetchMock = vi.fn().mockResolvedValue(chatResponse("1. Hallo"));
     vi.stubGlobal("fetch", fetchMock);

@@ -49,4 +49,31 @@ describe("gemini adapter", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
     await expect(geminiAdapter.translate(["x"], "en", "de", config)).rejects.toThrow(/gemini: HTTP 429/);
   });
+
+  it("rejects successful responses with no candidate or translation text", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ candidates: [] }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          promptFeedback: { blockReason: "SAFETY" },
+          candidates: [{ finishReason: "SAFETY" }],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(geminiAdapter.translate(["x"], "en", "de", config))
+      .rejects.toThrow(/gemini: response contained no translation text/);
+    await expect(geminiAdapter.translate(["x"], "en", "de", config))
+      .rejects.toThrow(/gemini: response contained no translation text/);
+  });
+
+  it("labels timeouts", async () => {
+    const timeout = new Error("request timed out");
+    timeout.name = "TimeoutError";
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(timeout));
+
+    await expect(geminiAdapter.translate(["x"], "en", "de", config))
+      .rejects.toThrow("gemini: timed out after 30s");
+  });
 });

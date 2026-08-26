@@ -31,7 +31,12 @@ async function call(system, user, config) {
   }
   if (!response.ok) throw new Error(`gemini: HTTP ${response.status}`);
   const data = await response.json();
-  return (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("");
+  const candidate = data.candidates?.[0];
+  const text = (candidate?.content?.parts || []).map((part) => part.text || "").join("");
+  if (!text.trim()) {
+    throw new Error("gemini: response contained no translation text");
+  }
+  return text;
 }
 
 export const geminiAdapter = {
