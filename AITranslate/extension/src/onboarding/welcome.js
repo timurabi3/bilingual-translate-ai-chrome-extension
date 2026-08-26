@@ -13,7 +13,7 @@ function fillLangs(sel, excludeAuto) {
 }
 
 function selectStoredLang(sel, value) {
-  if (value && !LANGS.some((lang) => lang.code === value)) {
+  if (value && !Array.from(sel.options).some((option) => option.value === value)) {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = `${value} (custom)`;

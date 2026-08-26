@@ -1,4 +1,6 @@
 // Adapters that require an API key (keyless does not).
+import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
+
 const KEY_REQUIRED = new Set(["openai-compat", "anthropic", "classic-mt"]);
 
 // Long pages translate in batches; without a cap the in-memory cache would
@@ -15,7 +17,7 @@ function cacheSet(map, key, value) {
  * Dependency-injected so it is unit-testable without browser globals.
  */
 export function createDispatcher({ getAdapter, getSettings }) {
-  const cache = new Map(); // key: `${providerId}|${targetLang}|${text}` -> translated
+  const cache = new Map(); // key: `${providerId}|${sourceLang}|${targetLang}|${text}` -> translated
 
   function resolveProvider(settings, providerId) {
     const id = providerId || settings.defaultProviderId;
@@ -33,9 +35,10 @@ export function createDispatcher({ getAdapter, getSettings }) {
     const tgt = targetLang || settings.targetLang;
     const src = sourceLang || settings.sourceLang || "auto";
     const provider = resolveProvider(settings, providerId);
+    const pair = resolveProviderLanguagePair(provider, src, tgt);
     const adapter = getAdapter(provider.adapter);
 
-    const ckey = (text) => `${provider.id}|${tgt}|${text}`;
+    const ckey = (text) => `${provider.id}|${pair.sourceLang}|${pair.targetLang}|${text}`;
     const results = new Array(blocks.length);
     const missingIdx = [];
     const missingText = [];
@@ -47,7 +50,12 @@ export function createDispatcher({ getAdapter, getSettings }) {
     });
 
     if (missingText.length > 0) {
-      const translated = await adapter.translate(missingText, src, tgt, provider);
+      const translated = await adapter.translate(
+        missingText,
+        pair.sourceLang,
+        pair.targetLang,
+        provider,
+      );
       translated.forEach((t, j) => {
         const i = missingIdx[j];
         results[i] = t;

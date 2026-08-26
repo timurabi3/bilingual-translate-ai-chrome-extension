@@ -51,6 +51,52 @@ describe("dispatcher", () => {
     expect(tgtArg).toBe("de");
   });
 
+  it("uses provider-mapped languages for on-device adapter calls", async () => {
+    const onDeviceSettings = {
+      ...settings,
+      providers: [{ id: "local", name: "Local", adapter: "on-device", enabled: true }],
+      defaultProviderId: "local",
+    };
+    const fakeAdapter = { translate: vi.fn(async (blocks) => blocks) };
+    const d = createDispatcher({ getAdapter: () => fakeAdapter, getSettings: async () => onDeviceSettings });
+
+    await d.translateBlocks({ blocks: ["Merhaba"], sourceLang: "zh-CN", targetLang: "pt-BR" });
+
+    expect(fakeAdapter.translate).toHaveBeenCalledWith(["Merhaba"], "zh", "pt", onDeviceSettings.providers[0]);
+  });
+
+  it("rejects unsupported DeepL languages before calling the adapter", async () => {
+    const deeplSettings = {
+      ...settings,
+      providers: [{ id: "deepl", name: "DeepL", adapter: "classic-mt", variant: "deepl", apiKey: "k", enabled: true }],
+      defaultProviderId: "deepl",
+    };
+    const fakeAdapter = { translate: vi.fn() };
+    const d = createDispatcher({ getAdapter: () => fakeAdapter, getSettings: async () => deeplSettings });
+
+    await expect(d.translateBlocks({ blocks: ["Ba'ax ka wa'alik"], sourceLang: "yua", targetLang: "de" }))
+      .rejects.toThrow(/not supported by DeepL/i);
+    expect(fakeAdapter.translate).not.toHaveBeenCalled();
+  });
+
+  it("includes the mapped source language in the cache identity", async () => {
+    const onDeviceSettings = {
+      ...settings,
+      providers: [{ id: "local", name: "Local", adapter: "on-device", enabled: true }],
+      defaultProviderId: "local",
+    };
+    const fakeAdapter = {
+      translate: vi.fn(async ([text], source) => [`${source}:${text}`]),
+    };
+    const d = createDispatcher({ getAdapter: () => fakeAdapter, getSettings: async () => onDeviceSettings });
+
+    await d.translateBlocks({ blocks: ["gift"], sourceLang: "en-US", targetLang: "de-DE" });
+    const out = await d.translateBlocks({ blocks: ["gift"], sourceLang: "fr-FR", targetLang: "de-DE" });
+
+    expect(out).toEqual(["fr:gift"]);
+    expect(fakeAdapter.translate).toHaveBeenCalledTimes(2);
+  });
+
   it("caps the cache so long pages don't grow memory forever", async () => {
     const blocks = Array.from({ length: 1001 }, (_, i) => "b" + i);
     const fakeAdapter = { translate: vi.fn(async (b) => b.map((x) => x + "!")) };
