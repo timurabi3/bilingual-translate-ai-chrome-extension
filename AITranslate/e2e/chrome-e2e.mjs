@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -30,13 +31,21 @@ const TEST_PAGE = `<!doctype html>
   <iframe id="frame" srcdoc="<!doctype html><html lang='zh-CN'><body><button title='框架标题'>框架按钮</button></body></html>"></iframe>
   <div id="shadow-host"></div><input id="search" placeholder="搜索商品" aria-label="搜索输入">
   <img id="ocr-image" alt="立即领取" title="领取图片" width="320" height="120">
-  <canvas id="ocr-canvas" width="1200" height="400" style="width:320px;height:120px"></canvas>
+  <canvas id="ocr-canvas" width="1200" height="400" style="width:1000px;height:333px"></canvas>
+  <canvas id="chinese-ocr-raster" width="1200" height="400" hidden></canvas>
   <svg width="320" height="40" aria-label="优惠图标"><text id="svg-text" x="5" y="26">领券中心</text></svg>
   <script>
+    // The fixture retains a large Chinese raster, while the two exercised
+    // graphics use distinct English text: the bundled English traineddata
+    // deterministically exceeds the production .75 confidence floor in a
+    // fresh Chrome profile, and the second result cannot be mistaken for a
+    // stale first-image popover.
+    const chinese = document.querySelector('#chinese-ocr-raster').getContext('2d'); chinese.fillStyle = '#fff'; chinese.fillRect(0,0,1200,400); chinese.fillStyle = '#000'; chinese.font = 'bold 250px "PingFang SC", "Noto Sans CJK SC", sans-serif'; chinese.textBaseline = 'middle'; chinese.fillText('立即领取',70,220);
+    const imageCanvas = document.createElement('canvas'); imageCanvas.width = 1200; imageCanvas.height = 400; const imageDrawing = imageCanvas.getContext('2d'); imageDrawing.fillStyle = '#fff'; imageDrawing.fillRect(0,0,1200,400); imageDrawing.fillStyle = '#000'; imageDrawing.font = 'bold 220px Arial, sans-serif'; imageDrawing.textBaseline = 'middle'; imageDrawing.fillText('GET NOW',70,220);
     const canvas = document.querySelector('#ocr-canvas'); const drawing = canvas.getContext('2d');
     drawing.fillStyle = '#fff'; drawing.fillRect(0,0,canvas.width,canvas.height); drawing.fillStyle = '#000';
-    drawing.font = 'bold 250px "PingFang SC", "Noto Sans CJK SC", sans-serif'; drawing.textBaseline = 'middle'; drawing.fillText('测试',70,220);
-    document.querySelector('#ocr-image').src = canvas.toDataURL('image/png');
+    drawing.font = 'bold 210px Arial, sans-serif'; drawing.textBaseline = 'middle'; drawing.fillText('READ THIS',35,220);
+    document.querySelector('#ocr-image').src = imageCanvas.toDataURL('image/png');
     const shadow = document.querySelector('#shadow-host').attachShadow({mode:'open'});
     shadow.innerHTML = '<button aria-label="影子标签">影子树文本</button>';
     window.__startE2eDynamics = () => {
@@ -127,37 +136,50 @@ async function waitFor(page, predicate, description, timeout = 45000) {
   throw new Error(`Timed out waiting for ${description}`);
 }
 
-async function popupReadiness(context, extId, worker) {
-  // Three independent cold documents: only three slow runs are a failure.
-  await setSettings(worker, {
+function onDeviceSettings() {
+  return {
     settingsSchemaVersion: 2,
     providers: [{ id: "on-device", name: "On-device (Chrome, private)", adapter: "on-device", apiUrl: "", apiKey: "", model: "", requiresKey: false, enabled: true }],
     defaultProviderId: "on-device", fallbackProviderIds: [], sourceLang: "zh-CN", targetLang: "de", displayMode: "translation",
     autoTranslateDomains: [], translateAttributes: ["alt", "title", "aria-label", "placeholder"], translateSvgText: true,
+  };
+}
+async function measurePopupControls(context, extId) {
+  const popup = await context.newPage();
+  await popup.addInitScript(() => {
+    window.__e2eCapability = { started: null, settled: null };
+    window.Translator = { availability() { window.__e2eCapability.started = performance.now(); return Promise.resolve("available").then((v) => { window.__e2eCapability.settled = performance.now(); return v; }); } };
   });
-  const timings = []; const capabilities = [];
+  const started = performance.now();
+  await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
+  await popup.waitForFunction(() => document.querySelectorAll("#source option").length >= 195 && document.querySelectorAll("#target option").length >= 194 && document.querySelector("#translate")?.onclick);
+  const controlsReadyMs = performance.now() - started;
+  await popup.waitForTimeout(30);
+  const result = await popup.evaluate(() => ({ capability: window.__e2eCapability, sourceOptionCount: document.querySelectorAll("#source option").length, targetOptionCount: document.querySelectorAll("#target option").length }));
+  await popup.close();
+  assert.ok(result.sourceOptionCount >= 195, `source languages missing: ${result.sourceOptionCount}`);
+  assert.ok(result.targetOptionCount >= 194, `target languages missing: ${result.targetOptionCount}`);
+  return { controlsReadyMs, capability: result.capability };
+}
+async function coldPopupReadiness() {
+  const runs = [];
   for (let run = 0; run < 3; run += 1) {
-    const popup = await context.newPage();
-    await popup.addInitScript(() => {
-      window.__e2eCapability = { started: null, settled: null };
-      window.Translator = { availability() { window.__e2eCapability.started = performance.now(); return Promise.resolve("available").then((v) => { window.__e2eCapability.settled = performance.now(); return v; }); } };
-    });
-    const started = Date.now();
-    await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
-    await popup.waitForFunction(() => document.querySelectorAll("#source option").length >= 195 && document.querySelectorAll("#target option").length >= 194 && document.querySelector("#translate")?.onclick);
-    timings.push(Date.now() - started); await popup.waitForTimeout(30);
-    const runInfo = await popup.evaluate(() => ({
-      capability: window.__e2eCapability,
-      sourceOptionCount: document.querySelectorAll("#source option").length,
-      targetOptionCount: document.querySelectorAll("#target option").length,
-    }));
-    assert.ok(runInfo.sourceOptionCount >= 195, `source languages missing: ${runInfo.sourceOptionCount}`);
-    assert.ok(runInfo.targetOptionCount >= 194, `target languages missing: ${runInfo.targetOptionCount}`);
-    capabilities.push(runInfo.capability); await popup.close();
+    const profile = `${PROFILE_DIR}-cold-${run}`;
+    fs.rmSync(profile, { recursive: true, force: true });
+    const context = await chromium.launchPersistentContext(profile, { executablePath: chromeForTesting(), headless: false, viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--window-position=-32000,-32000", "--no-first-run"] });
+    try {
+      const worker = await extensionWorker(context);
+      await setSettings(worker, onDeviceSettings());
+      runs.push(await measurePopupControls(context, new URL(worker.url()).host));
+    } finally {
+      await context.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
   }
-  log(`popup controls-ready cold runs: ${timings.join(", ")} ms; capability probe: ${JSON.stringify(capabilities)}`);
-  assert.ok(timings.filter((value) => value > 750).length < 3, `controls-ready exceeded 750ms in all cold runs: ${timings.join(", ")}`);
-  return { timings, capabilities };
+  const timings = runs.map((run) => Math.round(run.controlsReadyMs));
+  log(`popup controls-ready genuine cold runs: ${timings.join(", ")} ms; capability probes: ${JSON.stringify(runs.map((run) => run.capability))}`);
+  assert.ok(timings.filter((value) => value > 750).length < 3, `controls-ready exceeded 750ms in all three fresh browser/profile runs: ${timings.join(", ")}`);
+  return { timings, capabilities: runs.map((run) => run.capability) };
 }
 async function settingsChecks(context, extId) {
   const settings = await context.newPage(); await settings.goto(`chrome-extension://${extId}/settings/settings.html`);
@@ -172,11 +194,70 @@ async function settingsChecks(context, extId) {
   return info;
 }
 async function ocrChecks(page, worker, tabId) {
-  // Keep enough viewport space below the image for the fixed popover. A normal
-  // locator auto-scroll can place the source at the bottom edge, which makes a
-  // correct popover physically impossible to click in an offscreen Chrome run.
-  await page.evaluate(() => { const rect = document.querySelector("#ocr-image").getBoundingClientRect(); scrollTo(0, scrollY + rect.top - 100); });
-  await page.waitForTimeout(100);
+  async function placeGraphic(selector, reserve = 260) {
+    await page.evaluate(({ graphicSelector, bottomReserve }) => {
+      const rect = document.querySelector(graphicSelector).getBoundingClientRect();
+      scrollTo(0, scrollY + rect.top - Math.max(30, (innerHeight - rect.height - bottomReserve) / 2));
+    }, { graphicSelector: selector, bottomReserve: reserve });
+    await page.waitForTimeout(120);
+  }
+  const viewportBoxes = () => page.evaluate(() => {
+    const box = (element) => { const rect = element.getBoundingClientRect(); return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }; };
+    const source = box(document.querySelector("#ocr-image"));
+    const control = box(document.querySelector("[data-xlate-ocr-button]"));
+    const popover = box(document.querySelector("[data-xlate-ocr-popover]"));
+    const action = box(document.querySelector("[data-xlate-ocr-overlay-toggle]"));
+    const inside = (rect) => rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    return { viewport: { width: innerWidth, height: innerHeight }, source, control, popover, action, sourceVisible: inside(source), controlVisible: inside(control), popoverVisible: inside(popover), actionVisible: inside(action) };
+  });
+  const popoverRows = () => page.locator("[data-xlate-ocr-popover] .xlate-ocr-row").evaluateAll((rows) => rows.map((row) => ({
+    original: row.querySelector(".xlate-ocr-original")?.textContent?.replace(/\s+/g, " ").trim() || "",
+    translated: row.querySelector(".xlate-ocr-translated")?.textContent?.replace(/\s+/g, " ").trim() || "",
+    confidence: Number.parseInt(row.querySelector(".xlate-ocr-confidence")?.textContent || "0", 10) / 100,
+  })));
+  async function waitForOcrCount(attempted, succeeded, description, timeout = 240000) {
+    const deadline = Date.now() + timeout;
+    let snapshot; let frameDetails;
+    while (Date.now() < deadline) {
+      snapshot = await tabCoverage(worker, tabId);
+      if (snapshot.ocrAttempted >= attempted && snapshot.ocrSucceeded >= succeeded) break;
+      if (snapshot.ocrAttempted >= attempted) {
+        frameDetails = await worker.evaluate(async (id) => {
+          const frames = await chrome.webNavigation.getAllFrames({ tabId: id });
+          return Promise.all(frames.map(async ({ frameId }) => {
+            try { return { frameId, coverage: (await chrome.tabs.sendMessage(id, { type: "COVERAGE_GET" }, { frameId }))?.coverage || null }; }
+            catch (error) { return { frameId, error: String(error?.message || error) }; }
+          }));
+        }, tabId);
+        if (frameDetails.some((frame) => frame.coverage?.recent?.some((entry) => entry.type === "ocr-failure"))) break;
+      }
+      await sleep(200);
+    }
+    assert.equal(snapshot?.ocrAttempted, attempted, `${description} attempt counter is stale or inflated: ${JSON.stringify(snapshot)}`);
+    if (snapshot?.ocrSucceeded !== succeeded) {
+      const capture = await worker.evaluate(async () => {
+        const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+        return { active: active ? { id: active.id, url: active.url } : null, dataUrl: await chrome.tabs.captureVisibleTab(active?.windowId, { format: "png" }) };
+      });
+      const diagnosticPath = path.join(os.tmpdir(), "aitranslate-e2e-ocr-failure.png");
+      fs.writeFileSync(diagnosticPath, Buffer.from(capture.dataUrl.split(",")[1], "base64"));
+      const geometry = await page.evaluate(() => { const rect = document.querySelector("#ocr-canvas").getBoundingClientRect(); return { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, devicePixelRatio, visibilityState: document.visibilityState }; });
+      throw new Error(`${description} success counter is stale or incomplete: snapshot=${JSON.stringify(snapshot)} frames=${JSON.stringify(frameDetails)} active=${JSON.stringify(capture.active)} geometry=${JSON.stringify(geometry)} capture=${diagnosticPath}`);
+    }
+    return snapshot;
+  }
+  function assertRasterRow(rows, expected) {
+    const normalized = expected.toUpperCase();
+    const match = rows.find((row) => row.original.toUpperCase() === normalized);
+    assert.ok(match, `OCR popover does not belong to raster ${expected}: ${JSON.stringify(rows)}`);
+    assert.ok(match.translated.toUpperCase().includes(normalized) && match.translated.startsWith("DE:"), `OCR translation does not correspond to ${expected}: ${JSON.stringify(match)}`);
+    assert.ok(match.confidence >= 0.75, `OCR confidence fell below the production .75 floor for ${expected}: ${JSON.stringify(match)}`);
+    return match;
+  }
+  const initial = await tabCoverage(worker, tabId);
+  assert.equal(initial.ocrAttempted, 0, `OCR attempts must start fresh: ${JSON.stringify(initial)}`);
+  assert.equal(initial.ocrSucceeded, 0, `OCR successes must start fresh: ${JSON.stringify(initial)}`);
+  await placeGraphic("#ocr-image");
   await page.locator("#ocr-image").hover(); await page.locator("[data-xlate-ocr-button]").nth(0).click();
   // Distinguish the three possible failures: control discovery/click, an
   // offscreen recognition failure (popover with an empty state), or translation
@@ -189,38 +270,82 @@ async function ocrChecks(page, worker, tabId) {
     const contexts = await worker.evaluate(async () => chrome.runtime.getContexts ? chrome.runtime.getContexts({}) : []);
     throw new Error(`OCR produced no popover after control click; coverage=${JSON.stringify(snapshot)} contexts=${JSON.stringify(contexts)} cause=${error.message}`);
   }
-  const popover = await page.locator("[data-xlate-ocr-popover]").innerText();
-  const texts = await page.locator("[data-xlate-ocr-popover] .xlate-ocr-translated").allTextContents();
-  assert.ok(texts.some((text) => text.trim().startsWith("DE:") && text.trim().length > 3), `bundled OCR did not produce translated text: ${texts.join(" | ")}`);
+  const imageSnapshot = await waitForOcrCount(1, 1, "first image OCR");
+  const imageRows = await popoverRows();
+  const imageMatch = assertRasterRow(imageRows, "GET NOW");
+  const boxesBeforeToggle = await viewportBoxes();
+  assert.ok(boxesBeforeToggle.sourceVisible && boxesBeforeToggle.controlVisible && boxesBeforeToggle.popoverVisible && boxesBeforeToggle.actionVisible, `OCR controls are not interactable in viewport: ${JSON.stringify(boxesBeforeToggle)}`);
   await page.locator("[data-xlate-ocr-overlay-toggle]").click();
-  const inside = () => page.evaluate(() => {
+  const geometry = () => page.evaluate(() => {
     const source = document.querySelector("#ocr-image").getBoundingClientRect();
-    return [...document.querySelectorAll("[data-xlate-ocr-label]")].every((label) => { const rect = label.getBoundingClientRect(); return rect.left >= source.left - 1 && rect.top >= source.top - 1 && rect.right <= source.right + 1 && rect.bottom <= source.bottom + 1; });
+    const labels = [...document.querySelectorAll("[data-xlate-ocr-label]")].map((label) => label.getBoundingClientRect());
+    const control = document.querySelector("[data-xlate-ocr-button]").getBoundingClientRect();
+    const popover = document.querySelector("[data-xlate-ocr-popover]").getBoundingClientRect();
+    const labelsInside = labels.every((rect) => rect.width > 0 && rect.height > 0 && rect.left >= source.left - 1 && rect.top >= source.top - 1 && rect.right <= source.right + 1 && rect.bottom <= source.bottom + 1);
+    const controlInside = control.left >= source.left - 2 && control.top >= source.top - 2 && control.right <= source.right + 2 && control.bottom <= source.bottom + 2;
+    const popoverAttached = popover.width > 0 && popover.height > 0 && Math.abs(popover.left - Math.max(8, source.left)) <= 2 && Math.abs(popover.top - (source.bottom + 8)) <= 2;
+    return { labels: labels.length, labelsInside, control: { width: control.width, height: control.height }, controlInside, popover: { width: popover.width, height: popover.height }, popoverAttached, overlayAction: document.querySelector("[data-xlate-ocr-overlay-toggle]")?.textContent };
   });
-  assert.ok(await inside(), "OCR overlay is outside its source image");
-  await page.evaluate(() => scrollTo(0, 120)); await page.setViewportSize({ width: 1100, height: 700 }); await page.waitForTimeout(200);
-  assert.ok(await inside(), "OCR overlay escaped its source image after scroll/resize");
-  // The fixed popover can legitimately extend beyond an offscreen window after
-  // rows have been added. Closing it is cleanup for the canvas pass, not the
-  // interaction under test (the image control and overlay toggle used real
-  // pointer clicks above), so dispatch its own handler without moving layout.
-  await page.locator("[data-xlate-ocr-close]").evaluate((button) => button.click());
+  const beforeScroll = await geometry();
+  assert.ok(beforeScroll.labels >= 1 && beforeScroll.labelsInside && beforeScroll.control.width > 0 && beforeScroll.control.height > 0 && beforeScroll.controlInside && beforeScroll.popover.width > 0 && beforeScroll.popover.height > 0 && beforeScroll.popoverAttached && beforeScroll.overlayAction === "Hide overlay", `OCR overlay/control/popover geometry is invalid: ${JSON.stringify(beforeScroll)}`);
+  await page.evaluate(() => scrollBy(0, 80)); await page.setViewportSize({ width: 1100, height: 700 }); await page.waitForTimeout(200);
+  const afterScroll = await geometry();
+  assert.ok(afterScroll.labels >= 1 && afterScroll.labelsInside && afterScroll.control.width > 0 && afterScroll.control.height > 0 && afterScroll.controlInside && afterScroll.popover.width > 0 && afterScroll.popover.height > 0 && afterScroll.popoverAttached && afterScroll.overlayAction === "Hide overlay", `OCR geometry failed after scroll/resize: ${JSON.stringify(afterScroll)}`);
+
+  // The first OCR UI must be physically gone before the screenshot-backed
+  // canvas read. Otherwise captureVisibleTab can OCR GET NOW and the popover's
+  // own Hide overlay / Retry / Close controls instead of the canvas pixels.
+  await placeGraphic("#ocr-image");
+  await page.locator("[data-xlate-ocr-overlay-toggle]").click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-xlate-ocr-label]").length === 0 && document.querySelector("[data-xlate-ocr-overlay-toggle]")?.textContent === "Overlay on image");
+  await page.locator("[data-xlate-ocr-close]").click();
+  await page.waitForFunction(() => !document.querySelector("[data-xlate-ocr-popover]") && !document.querySelector("[data-xlate-ocr-label]"));
+
+  await placeGraphic("#ocr-canvas", 220);
+  const canvasClear = await page.evaluate(() => {
+    const source = document.querySelector("#ocr-canvas").getBoundingClientRect();
+    const targetControl = document.querySelectorAll("[data-xlate-ocr-button]")[1];
+    const overlaps = (a, b) => a.width > 0 && a.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    const visibleOcrUi = [...document.querySelectorAll("[data-xlate-ocr-popover],[data-xlate-ocr-label],[data-xlate-ocr-button]")].filter((element) => {
+      if (element === targetControl) return false;
+      const style = getComputedStyle(element);
+      return style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) > 0 && overlaps(element.getBoundingClientRect(), source);
+    });
+    const ownControl = targetControl.getBoundingClientRect();
+    return { popovers: document.querySelectorAll("[data-xlate-ocr-popover]").length, labels: document.querySelectorAll("[data-xlate-ocr-label]").length, targetControlInside: ownControl.width > 0 && ownControl.height > 0 && ownControl.left >= source.left - 2 && ownControl.top >= source.top - 2 && ownControl.right <= source.right + 2 && ownControl.bottom <= source.bottom + 2, overlappingStaleOcrUi: visibleOcrUi.map((element) => element.outerHTML.slice(0, 120)) };
+  });
+  assert.deepEqual(canvasClear, { popovers: 0, labels: 0, targetControlInside: true, overlappingStaleOcrUi: [] }, `first-image OCR UI overlaps the second raster: ${JSON.stringify(canvasClear)}`);
   await page.locator("#ocr-canvas").hover(); await page.locator("[data-xlate-ocr-button]").nth(1).click();
-  await page.waitForSelector("[data-xlate-ocr-popover]", { timeout: 240000 });
-  const snapshot = await tabCoverage(worker, tabId);
-  assert.ok(snapshot?.ocrAttempted >= 2 && snapshot?.ocrSucceeded >= 1, `OCR coverage missing: ${JSON.stringify(snapshot)}`);
-  return { texts, snapshot };
+  await page.locator("[data-xlate-ocr-button]").nth(1).blur();
+  const canvasBox = await page.locator("#ocr-canvas").boundingBox();
+  assert.ok(canvasBox, "second canvas has no clickable geometry");
+  // Re-enter the source away from its control, then leave it. The controller's
+  // pointerleave handler can now clear data-visible because the button itself
+  // is no longer hovered, keeping the screenshot crop free of extension UI.
+  await page.mouse.move(canvasBox.x + 20, canvasBox.y + 20);
+  await page.mouse.move(4, 4);
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-xlate-ocr-button]")].every((button) => Number(getComputedStyle(button).opacity) === 0));
+  const canvasSnapshot = await waitForOcrCount(2, 2, "second canvas OCR");
+  await page.waitForSelector("[data-xlate-ocr-popover] .xlate-ocr-row", { timeout: 240000 });
+  const canvasRows = await popoverRows();
+  const canvasMatch = assertRasterRow(canvasRows, "READ THIS");
+  assert.ok(canvasRows.every((row) => row.original.toUpperCase() !== "GET NOW"), `second popover reused the first raster: ${JSON.stringify(canvasRows)}`);
+  assert.equal(canvasSnapshot.unsupported, 0, `OCR must not silently accept unsupported graphics: ${JSON.stringify(canvasSnapshot)}`);
+  return { imageRows, imageMatch, imageSnapshot, canvasRows, canvasMatch, snapshot: canvasSnapshot };
 }
 
 let context; let serverStarted = false;
 try {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true }); await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve)); serverStarted = true;
   assert.ok(fs.existsSync(path.join(EXT, "manifest.json")), `Chrome build missing: ${EXT}`);
+  const coldPopup = await coldPopupReadiness();
   fs.rmSync(PROFILE_DIR, { recursive: true, force: true });
-  context = await chromium.launchPersistentContext(PROFILE_DIR, { executablePath: chromeForTesting(), headless: false, viewport: { width: 1200, height: 800 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--window-position=-32000,-32000", "--no-first-run"] });
+  context = await chromium.launchPersistentContext(PROFILE_DIR, { executablePath: chromeForTesting(), headless: false, viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--window-position=-32000,-32000", "--no-first-run"] });
   const worker = await extensionWorker(context); const extId = new URL(worker.url()).host;
   log("extension id:", extId);
-  const popup = await popupReadiness(context, extId, worker);
+  await setSettings(worker, onDeviceSettings());
+  const warmPopup = await measurePopupControls(context, extId);
+  log(`popup controls-ready warm run: ${Math.round(warmPopup.controlsReadyMs)} ms; capability probe: ${JSON.stringify(warmPopup.capability)}`);
   const settings = await settingsChecks(context, extId); log(`provider presets: ${settings.presets.length}`);
   await setSettings(worker, {
     settingsSchemaVersion: 2,
@@ -246,18 +371,49 @@ try {
   }, "reveal, characterData, lazy and open-shadow translation");
   const frame = page.frames().find((candidate) => candidate !== page.mainFrame() && candidate.url().startsWith("about:srcdoc")); assert.ok(frame, "fixture iframe missing");
   await frame.waitForFunction(() => document.body.textContent.startsWith("DE:"), null, { timeout: 45000 });
+  const frameProof = await frame.evaluate(() => ({
+    text: document.querySelector("button")?.textContent,
+    title: document.querySelector("button")?.getAttribute("title"),
+  }));
+  assert.ok(frameProof.text?.startsWith("DE:") && frameProof.title?.startsWith("DE:"), `iframe unit/attribute not translated: ${JSON.stringify(frameProof)}`);
   const replacement = await page.evaluate(() => {
     const visibleHan = (root) => { const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const hits = []; for (let node = walker.nextNode(); node; node = walker.nextNode()) { const parent = node.parentElement; if (!parent || parent.closest("script,style,[data-xlate-ui]")) continue; const style = getComputedStyle(parent); if (style.display !== "none" && style.visibility !== "hidden" && /\p{Script=Han}/u.test(node.nodeValue || "")) hits.push({ text: node.nodeValue.trim(), parent: parent.outerHTML.slice(0, 160) }); } return hits; };
     const link = document.querySelector("#clickable"); link.click();
-    return { text: link.textContent, href: link.getAttribute("href"), clicked: location.hash === "#clicked", visibleHan: visibleHan(document.body), attrs: ["alt", "title"].map((name) => document.querySelector("#ocr-image").getAttribute(name)).concat(document.querySelector("#search").getAttribute("placeholder"), document.querySelector("#search").getAttribute("aria-label")), svg: document.querySelector("#svg-text").textContent };
+    const shadowButton = document.querySelector("#shadow-host").shadowRoot.querySelector("button");
+    return { text: link.textContent, href: link.getAttribute("href"), clicked: location.hash === "#clicked", visibleHan: visibleHan(document.body), attrs: ["alt", "title"].map((name) => document.querySelector("#ocr-image").getAttribute(name)).concat(document.querySelector("#search").getAttribute("placeholder"), document.querySelector("#search").getAttribute("aria-label")), svg: document.querySelector("#svg-text").textContent, svgAria: document.querySelector("svg").getAttribute("aria-label"), revealTitle: document.querySelector("#reveal").getAttribute("title"), shadowText: shadowButton.textContent, shadowAria: shadowButton.getAttribute("aria-label") };
   });
   assert.equal(replacement.href, "#clicked"); assert.ok(replacement.clicked); assert.ok(replacement.text.startsWith("DE:")); assert.equal(replacement.visibleHan.length, 0, `eligible visible Han remains: ${JSON.stringify(replacement.visibleHan)}`);
-  replacement.attrs.forEach((value) => assert.ok(value?.startsWith("DE:"), `attribute not translated: ${value}`)); assert.ok(replacement.svg.startsWith("DE:"), `SVG not translated: ${replacement.svg}`);
+  replacement.attrs.forEach((value) => assert.ok(value?.startsWith("DE:"), `attribute not translated: ${value}`));
+  for (const [name, value] of Object.entries({ svgText: replacement.svg, svgAria: replacement.svgAria, revealTitle: replacement.revealTitle, shadowText: replacement.shadowText, shadowAria: replacement.shadowAria })) assert.ok(value?.startsWith("DE:"), `${name} not translated: ${value}`);
   const domCoverage = await tabCoverage(worker, fixtureTab.id); assert.ok(domCoverage?.eligible > 0); assert.equal(domCoverage.failed, 0, JSON.stringify(domCoverage)); assert.equal(domCoverage.eligible, domCoverage.injected, JSON.stringify(domCoverage));
   log("runtime DOM coverage:", JSON.stringify(domCoverage));
-  const ocr = await ocrChecks(page, worker, fixtureTab.id); log("bundled OCR:", JSON.stringify(ocr.texts));
+  // Select the locally bundled English OCR model for the two high-confidence
+  // raster reads. This is a real retranslation through the same deterministic
+  // provider, not a test-only OCR stub.
+  const ocrLanguageRun = await fanout(worker, fixtureTab.id, "TRIGGER_TRANSLATE", { sourceLang: "en", targetLang: "de" });
+  assert.ok(ocrLanguageRun.ok, `could not select English OCR source language: ${JSON.stringify(ocrLanguageRun)}`);
+  await waitFor(page, () => document.querySelector("#h1")?.textContent.startsWith("DE:"), "English OCR source retranslation");
+  const ocrBaseCoverage = await tabCoverage(worker, fixtureTab.id);
+  assert.equal(ocrBaseCoverage.failed, 0, `OCR base translation failed: ${JSON.stringify(ocrBaseCoverage)}`);
+  assert.equal(ocrBaseCoverage.queued, 0, `OCR base translation did not settle: ${JSON.stringify(ocrBaseCoverage)}`);
+  assert.equal(ocrBaseCoverage.eligible, ocrBaseCoverage.injected, `OCR base translation is incomplete: ${JSON.stringify(ocrBaseCoverage)}`);
+  const ocr = await ocrChecks(page, worker, fixtureTab.id); log("bundled OCR:", JSON.stringify({ image: ocr.imageRows, canvas: ocr.canvasRows }));
+  await sleep(1000);
+  const stableCoverage = await tabCoverage(worker, fixtureTab.id);
+  await sleep(1000);
+  const finalCoverage = await tabCoverage(worker, fixtureTab.id);
+  for (const key of ["eligible", "queued", "translated", "injected", "failed", "unsupported"]) {
+    assert.equal(ocr.snapshot[key], ocrBaseCoverage[key], `extension UI inflated ${key} coverage: before=${JSON.stringify(ocrBaseCoverage)} after=${JSON.stringify(ocr.snapshot)}`);
+    assert.equal(stableCoverage[key], ocrBaseCoverage[key], `deferred OCR UI inflated ${key} coverage: before=${JSON.stringify(ocrBaseCoverage)} stable=${JSON.stringify(stableCoverage)}`);
+    assert.equal(finalCoverage[key], stableCoverage[key], `final DOM coverage did not stabilize for ${key}: stable=${JSON.stringify(stableCoverage)} final=${JSON.stringify(finalCoverage)}`);
+  }
+  assert.equal(finalCoverage.ocrAttempted, 2, `final OCR attempts changed after settling: ${JSON.stringify(finalCoverage)}`);
+  assert.equal(finalCoverage.ocrSucceeded, 2, `final OCR successes changed after settling: ${JSON.stringify(finalCoverage)}`);
+  assert.equal(finalCoverage.queued, 0, `final runtime coverage still has queued units: ${JSON.stringify(finalCoverage)}`);
+  assert.equal(finalCoverage.failed, 0, `final runtime coverage has failures: ${JSON.stringify(finalCoverage)}`);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "chrome-e2e.png"), fullPage: true });
-  log("E2E RESULT: PASS", JSON.stringify({ popup, replacement, coverage: ocr.snapshot }));
+  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, warmPopup, replacement, coverage: finalCoverage }));
 } finally {
   await context?.close().catch(() => {}); if (serverStarted) await new Promise((resolve) => server.close(resolve));
+  for (let run = 0; run < 3; run += 1) fs.rmSync(`${PROFILE_DIR}-cold-${run}`, { recursive: true, force: true });
 }

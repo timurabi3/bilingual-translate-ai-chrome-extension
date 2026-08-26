@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node chrome-e2e.mjs",
+    "audit:self-test": "node coverage-audit.mjs --self-test",
     "audit:taobao": "node coverage-audit.mjs https://www.taobao.com/"
   },
   "keywords": [],
