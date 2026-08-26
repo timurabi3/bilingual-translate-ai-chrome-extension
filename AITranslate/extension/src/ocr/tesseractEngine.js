@@ -40,7 +40,7 @@ export function createTesseractEngine({ createWorker, runtimeUrl }) {
   }
 
   return {
-    async recognize(image, { language, minConfidence = 0.75 } = {}) {
+    async recognize(image, { language, minConfidence = 0.2 } = {}) {
       const worker = await workerFor(language);
       const result = await worker.recognize(image, {}, { text: true, blocks: true });
       return (result.data.blocks || [])
@@ -55,8 +55,10 @@ export function createTesseractEngine({ createWorker, runtimeUrl }) {
             height: block.bbox.y1 - block.bbox.y0,
           },
         }))
-        // Low-confidence blocks are usually texture read as glyphs. Translating
-        // them would put confident-looking nonsense on top of the image.
+        // Screenshot crops can reduce otherwise clear canvas text to a small
+        // raster, for which Tesseract commonly returns scores in the 20s.
+        // Keep a floor to reject texture (and allow callers to raise it), but
+        // do not use a document-scanning threshold for this browser OCR path.
         .filter((block) => block.text && block.confidence >= minConfidence);
     },
     async terminate() {

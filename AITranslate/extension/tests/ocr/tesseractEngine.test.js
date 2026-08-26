@@ -32,6 +32,34 @@ it("normalizes confidence and bounding boxes", async () => {
   ]);
 });
 
+it("keeps readable v7 blocks at the real browser confidence", async () => {
+  const factory = vi.fn(async () => ({
+    recognize: async () => ({
+      data: {
+        // Real Chrome/MV3 output for the downscaled high-contrast canvas:
+        // Tesseract v7 returns its 0-100 page and block scores, plus nested
+        // paragraph/line/word data when the `blocks` output is enabled.
+        text: "本\n",
+        confidence: 26,
+        blocks: [
+          {
+            text: "本\n",
+            confidence: 26,
+            bbox: { x0: 301, y0: 81, x1: 320, y1: 102 },
+            paragraphs: [{ lines: [{ words: [{ text: "本", confidence: 26 }] }] }],
+          },
+        ],
+      },
+    }),
+    terminate: vi.fn(),
+  }));
+  const engine = createTesseractEngine({ createWorker: factory, runtimeUrl: (path) => path });
+
+  await expect(engine.recognize("image", { language: "zh-CN" })).resolves.toEqual([
+    { text: "本", confidence: 0.26, rect: { x: 301, y: 81, width: 19, height: 21 } },
+  ]);
+});
+
 it("drops blocks below the confidence floor", async () => {
   const factory = vi.fn(async () => ({
     recognize: async () => ({
