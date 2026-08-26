@@ -67,3 +67,61 @@ it("does not discover extension UI roots or their nested rendering updates", asy
   expect(coverage.snapshot().eligible).toBe(pageEligible);
   registry.dispose();
 });
+
+it("filters extension-owned mutations before delayed collection can reparent them", async () => {
+  document.body.innerHTML = `<p>页面内容</p>`;
+  const coverage = createCoverageStore();
+  const pending = [];
+  const registry = createRootRegistry({
+    invalidate(root) {
+      pending.push(root);
+    },
+    registerUnsupported: vi.fn(),
+  });
+  registry.observe(document);
+  pending.length = 0;
+
+  const host = document.createElement("div");
+  host.dataset.xlateUi = "ocr";
+  document.documentElement.appendChild(host);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  pending.length = 0;
+
+  const actions = document.createElement("div");
+  actions.innerHTML = `<button>Pending overlay</button><button>Pending retry</button><button>Pending close</button>`;
+  host.appendChild(actions);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  pending.length = 0;
+
+  const [toggle, retry, close] = actions.querySelectorAll("button");
+  toggle.textContent = "Overlay on image";
+  retry.textContent = "Retry";
+  retry.title = "Retry image OCR";
+  close.textContent = "Close";
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // The production queue collects later. By then a renderer may have detached
+  // or reparented a nested node, so ownership must be decided by the observer,
+  // not from the node's eventual ancestry at collection time.
+  document.body.appendChild(actions);
+  for (const root of pending) {
+    for (const unit of collectTranslationUnits(root)) coverage.discover(unit.id, unit.text);
+  }
+
+  expect(coverage.snapshot().eligible).toBe(0);
+  registry.dispose();
+});
+
+it("retains every observed open shadow root for synchronous retranslation", () => {
+  document.body.innerHTML = `<p>页面内容</p><div id="first"></div><div id="second"></div>`;
+  const first = document.querySelector("#first").attachShadow({ mode: "open" });
+  first.innerHTML = `<button aria-label="影子标签">影子树文本</button>`;
+  const second = document.querySelector("#second").attachShadow({ mode: "open" });
+  second.innerHTML = `<span>动态影子文本</span>`;
+
+  const registry = createRootRegistry({ invalidate: vi.fn(), registerUnsupported: vi.fn() });
+  registry.observe(document);
+
+  expect(registry.roots()).toEqual(expect.arrayContaining([document, first, second]));
+  registry.dispose();
+});

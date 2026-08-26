@@ -320,6 +320,12 @@ async function runTranslation({ sourceLang, targetLang, providerId, settings, ..
   clearUnitTranslations();
   coverageStore.reset();
   enqueueUnits(document.body);
+  // The document collector cannot cross shadow boundaries. On later runs the
+  // registry already knows every open root, so include them before the run is
+  // reported complete instead of relying on delayed restoration mutations.
+  for (const root of registry?.roots() || []) {
+    if (root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && root.host?.isConnected) enqueueUnits(root);
+  }
   await scheduler.flush();
   observeDocument();
   // Offer the image controls only once the page has actually been translated,
