@@ -29,7 +29,7 @@ const TEST_PAGE = `<!doctype html>
   <a id="clickable" href="#clicked"><span>立即</span><b>购买</b></a>
   <div id="reveal" title="稍后标题">稍后显示</div><p id="character-data">初始文本</p><div id="lazy-target"></div>
   <iframe id="frame" srcdoc="<!doctype html><html lang='zh-CN'><body><button title='框架标题'>框架按钮</button></body></html>"></iframe>
-  <div id="shadow-host"></div><input id="search" placeholder="搜索商品" aria-label="搜索输入">
+  <div id="shadow-host"></div><div id="closed-shadow-host"></div><input id="search" placeholder="搜索商品" aria-label="搜索输入">
   <img id="ocr-image" alt="立即领取" title="领取图片" width="320" height="120">
   <canvas id="ocr-canvas" width="1200" height="400" style="width:1000px;height:333px"></canvas>
   <canvas id="chinese-ocr-raster" width="1200" height="400" hidden></canvas>
@@ -48,6 +48,13 @@ const TEST_PAGE = `<!doctype html>
     document.querySelector('#ocr-image').src = imageCanvas.toDataURL('image/png');
     const shadow = document.querySelector('#shadow-host').attachShadow({mode:'open'});
     shadow.innerHTML = '<button aria-label="影子标签">影子树文本</button>';
+    // This must be made by the page in the MAIN world. The extension can
+    // observe the attachShadow hook but cannot inspect a closed root, so it is
+    // a real structural unsupported record rather than a hidden DOM unit.
+    window.__createClosedShadowForE2e = () => {
+      const closedShadow = document.querySelector('#closed-shadow-host').attachShadow({mode:'closed'});
+      closedShadow.innerHTML = '<span>封闭影子文本</span>';
+    };
     window.__startE2eDynamics = () => {
       document.querySelector('#reveal').style.display = 'block';
       document.querySelector('#character-data').firstChild.nodeValue = '字符数据更新';
@@ -127,6 +134,16 @@ async function tabCoverage(worker, tabId) {
     return total;
   }, tabId);
 }
+async function waitForCoverage(worker, tabId, predicate, description, timeout = 45000) {
+  const end = Date.now() + timeout;
+  let coverage;
+  while (Date.now() < end) {
+    coverage = await tabCoverage(worker, tabId);
+    if (predicate(coverage)) return coverage;
+    await sleep(200);
+  }
+  throw new Error(`Timed out waiting for ${description}: ${JSON.stringify(coverage)}`);
+}
 async function waitFor(page, predicate, description, timeout = 45000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -201,7 +218,7 @@ async function settingsChecks(context, extId) {
   await settings.screenshot({ path: path.join(SCREENSHOT_DIR, "settings.png"), fullPage: true }); await settings.close();
   return info;
 }
-async function ocrChecks(page, worker, tabId) {
+async function ocrChecks(page, worker, tabId, { retranslateAfterFirstOcr }) {
   async function placeGraphic(selector, reserve = 260) {
     await page.evaluate(({ graphicSelector, bottomReserve }) => {
       const rect = document.querySelector(graphicSelector).getBoundingClientRect();
@@ -299,6 +316,7 @@ async function ocrChecks(page, worker, tabId) {
   await page.evaluate(() => scrollBy(0, 80)); await page.setViewportSize({ width: 1100, height: 700 }); await page.waitForTimeout(200);
   const afterScroll = await geometry();
   assert.ok(afterScroll.labels >= 1 && afterScroll.labelsInside && afterScroll.control.width > 0 && afterScroll.control.height > 0 && afterScroll.controlInside && afterScroll.popover.width > 0 && afterScroll.popover.height > 0 && afterScroll.popoverAttached && afterScroll.overlayAction === "Hide overlay", `OCR geometry failed after scroll/resize: ${JSON.stringify(afterScroll)}`);
+  const retranslationSnapshot = await retranslateAfterFirstOcr(imageSnapshot);
 
   // The first OCR UI must be physically gone before the screenshot-backed
   // canvas read. Otherwise captureVisibleTab can OCR GET NOW and the popover's
@@ -338,8 +356,7 @@ async function ocrChecks(page, worker, tabId) {
   const canvasRows = await popoverRows();
   const canvasMatch = assertRasterRow(canvasRows, "READ THIS");
   assert.ok(canvasRows.every((row) => row.original.toUpperCase() !== "GET NOW"), `second popover reused the first raster: ${JSON.stringify(canvasRows)}`);
-  assert.equal(canvasSnapshot.unsupported, 0, `OCR must not silently accept unsupported graphics: ${JSON.stringify(canvasSnapshot)}`);
-  return { imageRows, imageMatch, imageSnapshot, canvasRows, canvasMatch, snapshot: canvasSnapshot };
+  return { imageRows, imageMatch, imageSnapshot, retranslationSnapshot, canvasRows, canvasMatch, snapshot: canvasSnapshot };
 }
 
 let context; let serverStarted = false;
@@ -373,6 +390,12 @@ try {
     await sleep(500);
   }
   assert.ok(trigger?.ok, `translation fanout failed: ${JSON.stringify(trigger)}`);
+  // The MAIN-world hook is present from document_start, while rootRegistry
+  // subscribes to its event only after the first run calls observeDocument().
+  // Create the deliberately closed root immediately after that real run so
+  // this verifies the product's event path without a page-parse race.
+  await page.evaluate(() => window.__createClosedShadowForE2e());
+  await waitForCoverage(worker, fixtureTab.id, (coverage) => coverage.unsupported > 0 && Number(coverage.byReason["closed-shadow-root"] || 0) > 0, "closed-shadow hook coverage registration");
   await waitFor(page, () => document.querySelector("#h1")?.textContent.startsWith("DE:"), "initial in-place translation");
   await page.evaluate(() => window.__startE2eDynamics());
   await waitFor(page, () => {
@@ -396,7 +419,11 @@ try {
   assert.equal(replacement.href, "#clicked"); assert.ok(replacement.clicked); assert.ok(replacement.text.startsWith("DE:")); assert.equal(replacement.visibleHan.length, 0, `eligible visible Han remains: ${JSON.stringify(replacement.visibleHan)}`);
   replacement.attrs.forEach((value) => assert.ok(value?.startsWith("DE:"), `attribute not translated: ${value}`));
   for (const [name, value] of Object.entries({ svgText: replacement.svg, svgAria: replacement.svgAria, revealTitle: replacement.revealTitle, shadowText: replacement.shadowText, shadowAria: replacement.shadowAria })) assert.ok(value?.startsWith("DE:"), `${name} not translated: ${value}`);
-  const domCoverage = await tabCoverage(worker, fixtureTab.id); assert.ok(domCoverage?.eligible > 0); assert.equal(domCoverage.failed, 0, JSON.stringify(domCoverage)); assert.equal(domCoverage.eligible, domCoverage.injected, JSON.stringify(domCoverage));
+  const domCoverage = await waitForCoverage(worker, fixtureTab.id, (coverage) => coverage.eligible > 0 && coverage.eligible === coverage.injected && coverage.queued === 0 && coverage.failed === 0 && coverage.unsupported > 0 && Number(coverage.byReason["closed-shadow-root"] || 0) > 0, "initial complete DOM and closed-shadow coverage");
+  assert.equal(domCoverage.eligible, 24, `fixture DOM coverage changed after initial translation: ${JSON.stringify(domCoverage)}`);
+  assert.equal(domCoverage.injected, 24, `fixture DOM injection changed after initial translation: ${JSON.stringify(domCoverage)}`);
+  const expectedDomUnits = domCoverage.eligible;
+  const structuralUnsupported = { count: domCoverage.unsupported, byReason: { ...domCoverage.byReason } };
   log("runtime DOM coverage:", JSON.stringify(domCoverage));
   // Select the locally bundled English OCR model for the two high-confidence
   // raster reads. This is a real retranslation through the same deterministic
@@ -404,14 +431,25 @@ try {
   const ocrLanguageRun = await fanout(worker, fixtureTab.id, "TRIGGER_TRANSLATE", { sourceLang: "en", targetLang: "de" });
   assert.ok(ocrLanguageRun.ok, `could not select English OCR source language: ${JSON.stringify(ocrLanguageRun)}`);
   await waitFor(page, () => document.querySelector("#h1")?.textContent.startsWith("DE:"), "English OCR source retranslation");
-  const ocrBaseCoverage = await tabCoverage(worker, fixtureTab.id);
+  const ocrBaseCoverage = await waitForCoverage(worker, fixtureTab.id, (coverage) => coverage.eligible === expectedDomUnits && coverage.injected === expectedDomUnits && coverage.queued === 0 && coverage.failed === 0 && coverage.unsupported === structuralUnsupported.count && JSON.stringify(coverage.byReason) === JSON.stringify(structuralUnsupported.byReason), "English OCR source retranslation coverage");
   assert.equal(ocrBaseCoverage.failed, 0, `OCR base translation failed: ${JSON.stringify(ocrBaseCoverage)}`);
   assert.equal(ocrBaseCoverage.queued, 0, `OCR base translation did not settle: ${JSON.stringify(ocrBaseCoverage)}`);
   assert.equal(ocrBaseCoverage.eligible, ocrBaseCoverage.injected, `OCR base translation is incomplete: ${JSON.stringify(ocrBaseCoverage)}`);
-  assert.equal(ocrBaseCoverage.eligible, 24, `fixture DOM coverage changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
-  assert.equal(ocrBaseCoverage.injected, 24, `fixture DOM injection changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
-  const structuralUnsupported = { count: ocrBaseCoverage.unsupported, byReason: ocrBaseCoverage.byReason };
-  const ocr = await ocrChecks(page, worker, fixtureTab.id); log("bundled OCR:", JSON.stringify({ image: ocr.imageRows, canvas: ocr.canvasRows }));
+  assert.equal(ocrBaseCoverage.eligible, expectedDomUnits, `fixture DOM coverage changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
+  assert.equal(ocrBaseCoverage.injected, expectedDomUnits, `fixture DOM injection changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
+  const retranslateAfterFirstOcr = async (before) => {
+    assert.equal(before.ocrAttempted, 1, `first OCR attempt was not recorded before retranslation: ${JSON.stringify(before)}`);
+    assert.equal(before.ocrSucceeded, 1, `first OCR success was not recorded before retranslation: ${JSON.stringify(before)}`);
+    assert.equal(before.unsupported, structuralUnsupported.count, `structural unsupported count was wrong before OCR retranslation: ${JSON.stringify(before)}`);
+    assert.deepEqual(before.byReason, structuralUnsupported.byReason, `structural unsupported reasons were wrong before OCR retranslation: ${JSON.stringify(before)}`);
+    log("coverage before first-OCR retranslation:", JSON.stringify(before));
+    const rerun = await fanout(worker, fixtureTab.id, "TRIGGER_TRANSLATE", { sourceLang: "en", targetLang: "de" });
+    assert.ok(rerun.ok, `first-OCR retranslation fanout failed: ${JSON.stringify(rerun)}`);
+    const after = await waitForCoverage(worker, fixtureTab.id, (coverage) => coverage.eligible === expectedDomUnits && coverage.injected === expectedDomUnits && coverage.queued === 0 && coverage.failed === 0 && coverage.graphicsEligible === 2 && coverage.graphicsControls === 2 && coverage.ocrAttempted === 1 && coverage.ocrSucceeded === 1 && coverage.unsupported === structuralUnsupported.count && JSON.stringify(coverage.byReason) === JSON.stringify(structuralUnsupported.byReason), "first-OCR retranslation to preserve structural and OCR coverage");
+    log("coverage after first-OCR retranslation:", JSON.stringify(after));
+    return after;
+  };
+  const ocr = await ocrChecks(page, worker, fixtureTab.id, { retranslateAfterFirstOcr }); log("bundled OCR:", JSON.stringify({ image: ocr.imageRows, canvas: ocr.canvasRows }));
   await sleep(1000);
   const stableCoverage = await tabCoverage(worker, fixtureTab.id);
   await sleep(1000);
@@ -421,9 +459,9 @@ try {
     assert.equal(stableCoverage[key], ocrBaseCoverage[key], `deferred OCR UI inflated ${key} coverage: before=${JSON.stringify(ocrBaseCoverage)} stable=${JSON.stringify(stableCoverage)}`);
     assert.equal(finalCoverage[key], stableCoverage[key], `final DOM coverage did not stabilize for ${key}: stable=${JSON.stringify(stableCoverage)} final=${JSON.stringify(finalCoverage)}`);
   }
-  for (const [label, coverage] of [["after OCR", ocr.snapshot], ["stable", stableCoverage], ["final", finalCoverage]]) {
-    assert.equal(coverage.eligible, 24, `${label} DOM eligible coverage must remain 24/24: ${JSON.stringify(coverage)}`);
-    assert.equal(coverage.injected, 24, `${label} DOM injected coverage must remain 24/24: ${JSON.stringify(coverage)}`);
+  for (const [label, coverage] of [["after image-OCR retranslation", ocr.retranslationSnapshot], ["after OCR", ocr.snapshot], ["stable", stableCoverage], ["final", finalCoverage]]) {
+    assert.equal(coverage.eligible, expectedDomUnits, `${label} DOM eligible coverage must remain ${expectedDomUnits}/${expectedDomUnits}: ${JSON.stringify(coverage)}`);
+    assert.equal(coverage.injected, expectedDomUnits, `${label} DOM injected coverage must remain ${expectedDomUnits}/${expectedDomUnits}: ${JSON.stringify(coverage)}`);
     assert.equal(coverage.graphicsEligible, 2, `${label} must retain both fixture graphics after retranslation/OCR: ${JSON.stringify(coverage)}`);
     assert.equal(coverage.graphicsControls, 2, `${label} must retain both fixture graphic controls after retranslation/OCR: ${JSON.stringify(coverage)}`);
     assert.equal(coverage.unsupported, structuralUnsupported.count, `${label} structural unsupported count changed after retranslation/OCR: before=${JSON.stringify(structuralUnsupported)} after=${JSON.stringify(coverage)}`);
