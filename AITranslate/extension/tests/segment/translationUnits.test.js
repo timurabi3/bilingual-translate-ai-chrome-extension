@@ -76,3 +76,18 @@ it("skips attributes on our own injected UI", () => {
   const units = collectTranslationUnits(document.body, { attributes: ["title"] });
   expect(units).toEqual([]);
 });
+
+it("excludes extension UI when an observer invalidates it or one of its nested roots", () => {
+  document.body.innerHTML = `
+    <p>页面内容</p>
+    <aside data-xlate-ui="coverage">
+      <section id="ui-update"><span>译</span><img title="不要翻译我"></section>
+    </aside>`;
+  const ui = document.querySelector("[data-xlate-ui]");
+  const nestedUiRoot = document.querySelector("#ui-update");
+  const options = { attributes: ["title"] };
+
+  expect(collectTranslationUnits(ui, options)).toEqual([]);
+  expect(collectTranslationUnits(nestedUiRoot, options)).toEqual([]);
+  expect(collectTranslationUnits(document.body, options).map((unit) => unit.text)).toEqual(["页面内容"]);
+});

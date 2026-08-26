@@ -44,14 +44,20 @@ function belongsToSvgText(node) {
   return false;
 }
 
-function skippedByAncestor(node, root, ignoreVisibility, allowSvgText = true) {
+function skippedByAncestor(node, ignoreVisibility, allowSvgText = true) {
   const svgText = allowSvgText && belongsToSvgText(node);
   for (let element = node.parentElement; element; element = parentElementAcrossShadowBoundary(element)) {
     // SVG stays a semantic exclusion for the legacy segmenter and for paths,
     // but visible text/tspan labels are an intentional future translation unit.
     const allowedSvgText = svgText && element.tagName?.toUpperCase() === "SVG";
     if (!allowedSvgText && shouldSkip(element, { ignoreVisibility })) return true;
-    if (element === root) break;
+  }
+  return false;
+}
+
+function extensionOwned(element) {
+  for (let current = element; current; current = parentElementAcrossShadowBoundary(current)) {
+    if (current.hasAttribute?.("data-xlate") || current.hasAttribute?.("data-xlate-ui")) return true;
   }
   return false;
 }
@@ -73,7 +79,7 @@ export function collectTranslationUnits(
     const raw = node.nodeValue || "";
     const text = raw.replace(/\s+/g, " ").trim();
     const anchor = node.parentElement;
-    if (!anchor || skippedByAncestor(node, root, includeHidden, svgText)) continue;
+    if (!anchor || skippedByAncestor(node, includeHidden, svgText)) continue;
     if (!text || text.length > MAX_LENGTH || isPriceOrSymbolOnly(text)) continue;
 
     const isVisible = visible(anchor);
@@ -100,8 +106,10 @@ export function collectTranslationUnits(
 function skippedAttributeHost(element) {
   const tagName = element.tagName?.toUpperCase();
   if (tagName === "SCRIPT" || tagName === "STYLE" || tagName === "NOSCRIPT") return true;
-  // Never re-read our own injected UI.
-  return element.hasAttribute("data-xlate") || element.hasAttribute("data-xlate-ui");
+  // A mutation observer can hand us either our UI root or a newly inserted
+  // descendant of it. Check through the root boundary so neither can become
+  // a coverage unit.
+  return extensionOwned(element);
 }
 
 function collectAttributeUnits(root, units, { includeHidden, attributes }) {
