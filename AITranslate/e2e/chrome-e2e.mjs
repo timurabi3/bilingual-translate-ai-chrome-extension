@@ -249,24 +249,41 @@ for (let i = 0; i < 5; i++) {
 log("trigger result:", JSON.stringify(trigger));
 
 // --- 6. wait for injected translations -------------------------------------
-// A bare [data-xlate] count proves nothing: markError() tags its ⚠ span and the
-// selection tooltip tags itself with that same attribute. Count the success
-// class and the failure class apart, so a run where every block failed can never
-// report as a run where every block translated.
-let result = { count: 0, errors: 0, samples: [] };
+// A bare [data-xlate] count proves nothing: markError() tags its warning span
+// and the selection tooltip tags itself with that same attribute. Nor does a
+// .xlate-translation count: that wrapper exists ONLY in bilingual mode, while
+// translation mode -- now the default -- rewrites the text node in place. A
+// perfectly translated page would report zero. Measure the blocks themselves:
+// `count` is blocks that gained Latin text (true in either mode) and
+// `replaced` is blocks where the Chinese source is gone, which is what
+// translation mode is supposed to do.
+function measureBlocks() {
+  const blocks = [...document.querySelectorAll("#h1, #p1, #p2, #p3, li")];
+  const latin = /[A-Za-z]/;
+  const cjk = /[一-鿿]/;
+  const translated = blocks.filter((el) => latin.test(el.textContent || ""));
+  return {
+    total: blocks.length,
+    count: translated.length,
+    replaced: translated.filter((el) => !cjk.test(el.textContent || "")).length,
+    errors: document.querySelectorAll(".xlate-error").length,
+    samples: translated
+      .map((el) => (el.textContent || "").trim())
+      .filter((t) => t.length > 1)
+      .slice(0, 8),
+  };
+}
+
+let result = { count: 0, replaced: 0, errors: 0, samples: [] };
 for (let i = 0; i < 30; i++) {
-  result = await page.evaluate(() => {
-    const nodes = [...document.querySelectorAll(".xlate-translation")];
-    return {
-      count: nodes.length,
-      errors: document.querySelectorAll(".xlate-error").length,
-      samples: nodes.map((n) => n.textContent.trim()).filter((t) => t.length > 1).slice(0, 8),
-    };
-  });
+  result = await page.evaluate(measureBlocks);
   if (result.count >= 6 || result.errors >= 6) break; // h1 + 3 p + 3 li = 7 blocks
   await page.waitForTimeout(1000);
 }
-log(`injected translation nodes: ${result.count} | error markers: ${result.errors}`);
+log(
+  `translated blocks: ${result.count}/${result.total}` +
+    ` | replaced in place: ${result.replaced} | error markers: ${result.errors}`
+);
 for (const s of result.samples) log("  sample:", s.slice(0, 90));
 
 // --- 7. selection tooltip test ---------------------------------------------
@@ -346,12 +363,11 @@ await sw.evaluate(async () => {
 });
 const page2 = await ctx.newPage();
 await page2.goto(`http://127.0.0.1:${PORT}/`);
-let auto = { count: 0, errors: 0 };
+let auto = { count: 0, replaced: 0, errors: 0 };
 for (let i = 0; i < 30; i++) {
-  auto = await page2.evaluate(() => ({
-    count: document.querySelectorAll(".xlate-translation").length,
-    errors: document.querySelectorAll(".xlate-error").length,
-  }));
+  // A fresh page reads the stored display mode, which defaults to translation,
+  // so this must measure replacement rather than a bilingual-only wrapper.
+  auto = await page2.evaluate(measureBlocks);
   if (auto.count >= 6 || auto.errors >= 6) break;
   await page2.waitForTimeout(1000);
 }
@@ -386,12 +402,9 @@ if (!supportsOnDevice) {
   // translates it via the real auto-translate path with on-device selected.
   const page3 = await ctx.newPage();
   await page3.goto(`http://127.0.0.1:${PORT}/`);
-  let od = { count: 0, errors: 0 };
+  let od = { count: 0, replaced: 0, errors: 0 };
   for (let i = 0; i < 30; i++) {
-    od = await page3.evaluate(() => ({
-      count: document.querySelectorAll(".xlate-translation").length,
-      errors: document.querySelectorAll(".xlate-error").length,
-    }));
+    od = await page3.evaluate(measureBlocks);
     if (od.count >= 6 || od.errors >= 6) break;
     await page3.waitForTimeout(1000);
   }
@@ -459,6 +472,9 @@ server.close();
 
 const checks = {
   translate: result.count >= 6,
+  // The default mode must actually REPLACE the original, not sit beside it.
+  // Asserted on the first pass, before the selection test switches to bilingual.
+  replaceMode: result.replaced >= 6,
   tooltip: tooltipOk,
   settings: settingsOk,
   retranslate: retranslateOk,
