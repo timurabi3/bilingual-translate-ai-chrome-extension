@@ -161,6 +161,14 @@ async function measurePopupControls(context, extId) {
   assert.ok(result.targetOptionCount >= 194, `target languages missing: ${result.targetOptionCount}`);
   return { controlsReadyMs, capability: result.capability };
 }
+async function mainProfilePopupReadiness(context, extId) {
+  // This first popup load belongs to the already-running main profile. Keep it
+  // explicitly separate from both the three isolated cold profiles and the
+  // later genuine warm reopen, so the output cannot mislabel startup work.
+  const startup = await measurePopupControls(context, extId);
+  const warm = await measurePopupControls(context, extId);
+  return { startup, warm };
+}
 async function coldPopupReadiness() {
   const runs = [];
   for (let run = 0; run < 3; run += 1) {
@@ -344,8 +352,11 @@ try {
   const worker = await extensionWorker(context); const extId = new URL(worker.url()).host;
   log("extension id:", extId);
   await setSettings(worker, onDeviceSettings());
-  const warmPopup = await measurePopupControls(context, extId);
-  log(`popup controls-ready warm run: ${Math.round(warmPopup.controlsReadyMs)} ms; capability probe: ${JSON.stringify(warmPopup.capability)}`);
+  const mainProfilePopup = await mainProfilePopupReadiness(context, extId);
+  const startupPopup = mainProfilePopup.startup;
+  const warmPopup = mainProfilePopup.warm;
+  log(`popup controls-ready main-profile startup (first popup load): ${Math.round(startupPopup.controlsReadyMs)} ms; capability probe: ${JSON.stringify(startupPopup.capability)}`);
+  log(`popup controls-ready genuine warm reopen (same main context/profile): ${Math.round(warmPopup.controlsReadyMs)} ms; capability probe: ${JSON.stringify(warmPopup.capability)}`);
   const settings = await settingsChecks(context, extId); log(`provider presets: ${settings.presets.length}`);
   await setSettings(worker, {
     settingsSchemaVersion: 2,
@@ -397,6 +408,9 @@ try {
   assert.equal(ocrBaseCoverage.failed, 0, `OCR base translation failed: ${JSON.stringify(ocrBaseCoverage)}`);
   assert.equal(ocrBaseCoverage.queued, 0, `OCR base translation did not settle: ${JSON.stringify(ocrBaseCoverage)}`);
   assert.equal(ocrBaseCoverage.eligible, ocrBaseCoverage.injected, `OCR base translation is incomplete: ${JSON.stringify(ocrBaseCoverage)}`);
+  assert.equal(ocrBaseCoverage.eligible, 24, `fixture DOM coverage changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
+  assert.equal(ocrBaseCoverage.injected, 24, `fixture DOM injection changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
+  const structuralUnsupported = { count: ocrBaseCoverage.unsupported, byReason: ocrBaseCoverage.byReason };
   const ocr = await ocrChecks(page, worker, fixtureTab.id); log("bundled OCR:", JSON.stringify({ image: ocr.imageRows, canvas: ocr.canvasRows }));
   await sleep(1000);
   const stableCoverage = await tabCoverage(worker, fixtureTab.id);
@@ -407,12 +421,20 @@ try {
     assert.equal(stableCoverage[key], ocrBaseCoverage[key], `deferred OCR UI inflated ${key} coverage: before=${JSON.stringify(ocrBaseCoverage)} stable=${JSON.stringify(stableCoverage)}`);
     assert.equal(finalCoverage[key], stableCoverage[key], `final DOM coverage did not stabilize for ${key}: stable=${JSON.stringify(stableCoverage)} final=${JSON.stringify(finalCoverage)}`);
   }
+  for (const [label, coverage] of [["after OCR", ocr.snapshot], ["stable", stableCoverage], ["final", finalCoverage]]) {
+    assert.equal(coverage.eligible, 24, `${label} DOM eligible coverage must remain 24/24: ${JSON.stringify(coverage)}`);
+    assert.equal(coverage.injected, 24, `${label} DOM injected coverage must remain 24/24: ${JSON.stringify(coverage)}`);
+    assert.equal(coverage.graphicsEligible, 2, `${label} must retain both fixture graphics after retranslation/OCR: ${JSON.stringify(coverage)}`);
+    assert.equal(coverage.graphicsControls, 2, `${label} must retain both fixture graphic controls after retranslation/OCR: ${JSON.stringify(coverage)}`);
+    assert.equal(coverage.unsupported, structuralUnsupported.count, `${label} structural unsupported count changed after retranslation/OCR: before=${JSON.stringify(structuralUnsupported)} after=${JSON.stringify(coverage)}`);
+    assert.deepEqual(coverage.byReason, structuralUnsupported.byReason, `${label} structural unsupported reasons changed after retranslation/OCR: before=${JSON.stringify(structuralUnsupported)} after=${JSON.stringify(coverage)}`);
+  }
   assert.equal(finalCoverage.ocrAttempted, 2, `final OCR attempts changed after settling: ${JSON.stringify(finalCoverage)}`);
   assert.equal(finalCoverage.ocrSucceeded, 2, `final OCR successes changed after settling: ${JSON.stringify(finalCoverage)}`);
   assert.equal(finalCoverage.queued, 0, `final runtime coverage still has queued units: ${JSON.stringify(finalCoverage)}`);
   assert.equal(finalCoverage.failed, 0, `final runtime coverage has failures: ${JSON.stringify(finalCoverage)}`);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "chrome-e2e.png"), fullPage: true });
-  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, warmPopup, replacement, coverage: finalCoverage }));
+  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, startupPopup, warmPopup, replacement, coverage: finalCoverage }));
 } finally {
   await context?.close().catch(() => {}); if (serverStarted) await new Promise((resolve) => server.close(resolve));
   for (let run = 0; run < 3; run += 1) fs.rmSync(`${PROFILE_DIR}-cold-${run}`, { recursive: true, force: true });
