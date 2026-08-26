@@ -37,3 +37,149 @@
   font-size: 14px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
+
+/* --- Image OCR controls, popover and coverage panel ----------------------- */
+/* Deliberately plain: neutral dark surfaces, 1px borders, no gradients, no
+   animation, and nothing that repaints the page itself. The extension should
+   be legible without redecorating the site it is sitting on. */
+
+.xlate-graphics-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483645;
+  pointer-events: none;
+}
+
+/* Only the control itself takes pointer events, so the image and any link
+   wrapping it keep working exactly as before. */
+[data-xlate-ocr-button] {
+  position: fixed;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  pointer-events: auto;
+  opacity: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  background: #111827;
+  color: #f9fafb;
+  font: 500 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+  z-index: 2147483646;
+}
+
+[data-xlate-ocr-button][data-visible],
+[data-xlate-ocr-button]:focus-visible {
+  opacity: 1;
+}
+
+[data-xlate-ocr-button][disabled] {
+  display: none;
+}
+
+.xlate-ocr-popover {
+  position: fixed;
+  z-index: 2147483647;
+  max-width: 340px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: #111827;
+  color: #f9fafb;
+  font: 13px/1.45 system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+.xlate-ocr-row {
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.xlate-ocr-original {
+  opacity: 0.65;
+  font-size: 12px;
+}
+
+.xlate-ocr-confidence {
+  opacity: 0.55;
+  font-size: 11px;
+}
+
+.xlate-ocr-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.xlate-ocr-actions button,
+.xlate-coverage-body button {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: 12px system-ui, sans-serif;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+/* Labels never take pointer events: the picture underneath stays clickable. */
+.xlate-ocr-label {
+  position: fixed;
+  z-index: 2147483646;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 1px 3px;
+  border-radius: 3px;
+  /* Fully opaque on purpose: at 92% the original glyphs showed through and the
+     label was harder to read than the Chinese it was meant to cover. */
+  background: #111827;
+  color: #f9fafb;
+  font: 12px/1.25 system-ui, sans-serif;
+}
+
+.xlate-coverage-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483647;
+  max-width: 340px;
+  font: 12px/1.45 system-ui, sans-serif;
+}
+
+.xlate-coverage-chip {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: #111827;
+  color: #f9fafb;
+  padding: 5px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.xlate-coverage-body {
+  margin-top: 6px;
+  max-height: 45vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: #111827;
+  color: #f9fafb;
+}
+
+.xlate-coverage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+.xlate-coverage-record {
+  padding: 3px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  word-break: break-word;
+}

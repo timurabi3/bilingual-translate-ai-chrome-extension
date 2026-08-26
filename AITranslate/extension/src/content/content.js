@@ -5,6 +5,9 @@ import { createTranslationScheduler } from "./scheduler.js";
 import { createTranslationRunController } from "./translationRunController.js";
 import { createMutationWorkQueue } from "./mutationWorkQueue.js";
 import { createRootRegistry } from "./rootRegistry.js";
+import { createGraphicsController } from "./graphicsController.js";
+import { createOcrOverlay } from "./ocrOverlay.js";
+import { createCoveragePanel } from "./coveragePanel.js";
 import { createUnitStore } from "./unitStore.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
@@ -28,6 +31,11 @@ let currentDisplayMode = "translation";
 let registry = null;
 let revealTimer = null;
 let mutationWork;
+let graphics = null;
+let ocrOverlay = null;
+let coveragePanel = null;
+// graphicId -> element, so a retry from the panel knows what to re-read.
+const graphicElements = new Map();
 
 function viewportDistance(anchor) {
   const rect = anchor.getBoundingClientRect();
@@ -118,6 +126,113 @@ function invalidateRoot(node) {
   if (root) mutationWork.enqueue([root]);
 }
 
+// DOMRect does not survive runtime messaging; send plain numbers.
+const toPlainRect = (rect) => ({
+  x: rect.x,
+  y: rect.y,
+  left: rect.left,
+  top: rect.top,
+  right: rect.right,
+  bottom: rect.bottom,
+  width: rect.width,
+  height: rect.height,
+});
+
+async function retryFailedUnits() {
+  for (const item of coverageStore.retryable()) {
+    const unit = knownUnits.get(item.id);
+    if (unit?.node?.isConnected) {
+      scheduler.enqueue({ ...unit, priority: viewportDistance(unit.anchor) });
+    }
+  }
+  await scheduler.flush();
+  coveragePanel?.render();
+}
+
+// Only ever called from a click on that image's own control.
+async function recognizeGraphic(element, graphicId) {
+  if (!element || !graphicId) return;
+  graphicElements.set(graphicId, element);
+  coverageStore.ocrStarted(graphicId);
+  try {
+    const response = await browser.runtime.sendMessage({
+      type: MSG.OCR_RECOGNIZE,
+      payload: {
+        source: {
+          kind: element.tagName === "IMG" ? "img" : "region",
+          ...(element.tagName === "IMG" ? { url: element.currentSrc || element.src } : {}),
+          // Sent even for <img> so the worker can fall back to a screenshot
+          // crop when the site refuses to serve us the bytes directly.
+          rect: toPlainRect(element.getBoundingClientRect()),
+          devicePixelRatio: globalThis.devicePixelRatio || 1,
+        },
+        sourceLang: translationOptions.sourceLang,
+        targetLang: translationOptions.targetLang,
+        providerId: translationOptions.providerId,
+      },
+    });
+
+    if (!response?.ok) {
+      const error = String(response?.error || "OCR failed");
+      // "unsupported:" means we structurally cannot read it, which is not the
+      // same as trying and failing -- keep the two apart in coverage.
+      if (error.startsWith("unsupported:")) {
+        coverageStore.unsupported(graphicId, error.slice("unsupported:".length).trim());
+      } else {
+        coverageStore.ocrFailed(graphicId, error);
+      }
+      coveragePanel?.render();
+      return;
+    }
+
+    const blocks = response.blocks || [];
+    ocrOverlay?.show(element, blocks, {
+      imageWidth: response.imageWidth,
+      imageHeight: response.imageHeight,
+    });
+    const translated = blocks.map((block) => block.translatedText).filter(Boolean);
+    // Success means text was actually produced, not merely that OCR returned.
+    if (translated.length) coverageStore.ocrSucceeded(graphicId, translated.join(" "));
+    else coverageStore.ocrFailed(graphicId, "no readable text found");
+    coveragePanel?.render();
+  } catch (e) {
+    coverageStore.ocrFailed(graphicId, String(e.message || e));
+    coveragePanel?.render();
+  }
+}
+
+function ensureGraphicsUi() {
+  if (graphics) return;
+  ocrOverlay = createOcrOverlay({
+    document,
+    onRetry: (element) => recognizeGraphic(element, graphics?.graphicIdFor(element)),
+  });
+  graphics = createGraphicsController({
+    document,
+    recognize: recognizeGraphic,
+    coverage: coverageStore,
+  });
+  graphics.scan(document);
+  coveragePanel = createCoveragePanel({
+    document,
+    getSnapshot: () => coverageStore.snapshot(),
+    onRetryFailed: retryFailedUnits,
+    onScanGraphics: () => {
+      for (const element of graphics.visibleGraphics()) {
+        recognizeGraphic(element, graphics.graphicIdFor(element));
+      }
+    },
+    onReset: () => {
+      coverageStore.reset();
+      coveragePanel.render();
+    },
+    onRetryGraphic: (graphicId) => recognizeGraphic(graphicElements.get(graphicId), graphicId),
+  });
+  // Controls are position:fixed, so they have to follow the page.
+  addEventListener("scroll", () => graphics.reposition(), { passive: true, capture: true });
+  addEventListener("resize", () => graphics.reposition(), { passive: true });
+}
+
 function observeDocument() {
   if (registry) return;
   registry = createRootRegistry({
@@ -184,6 +299,10 @@ async function runTranslation({ sourceLang, targetLang, providerId, settings, ..
   enqueueUnits(document.body);
   await scheduler.flush();
   observeDocument();
+  // Offer the image controls only once the page has actually been translated,
+  // so an untouched page gets no extension chrome at all.
+  ensureGraphicsUi();
+  coveragePanel?.render();
 }
 
 function translatePage(options = {}) {
@@ -207,11 +326,7 @@ browser.runtime.onMessage.addListener(async (msg) => {
     return { ok: true, coverage: coverageStore.snapshot() };
   }
   if (msg.type === MSG.COVERAGE_RETRY_FAILED) {
-    for (const item of coverageStore.retryable()) {
-      const unit = knownUnits.get(item.id);
-      if (unit?.node?.isConnected) scheduler.enqueue({ ...unit, priority: viewportDistance(unit.anchor) });
-    }
-    await scheduler.flush();
+    await retryFailedUnits();
     return { ok: true, coverage: coverageStore.snapshot() };
   }
   return undefined;

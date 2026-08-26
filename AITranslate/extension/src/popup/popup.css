@@ -125,3 +125,11 @@ body {
 .footer a:hover { text-decoration: underline; }
 .gear { font-size: 13px; }
 .version { font-size: 11px; color: var(--muted); }
+
+/* Coverage summary. Hidden unless a translated page actually answers, so it
+   never adds a dead row to the popup. */
+.coverage {
+  margin: 6px 0 0;
+  opacity: 0.75;
+  font-size: 11px;
+}

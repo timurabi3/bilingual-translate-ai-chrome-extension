@@ -38,3 +38,31 @@ describe("coverage store", () => {
     expect(serialized).toContain("[redacted]");
   });
 });
+
+it("tracks graphics separately from DOM eligibility", () => {
+  const store = createCoverageStore();
+  store.discover("dom-1", "登录");
+  store.graphicEligible("img-1");
+  store.graphicControl("img-1");
+  store.ocrStarted("img-1");
+  store.ocrSucceeded("img-1", "Anmelden");
+  expect(store.snapshot()).toMatchObject({
+    eligible: 1,
+    graphicsEligible: 1,
+    graphicsControls: 1,
+    ocrAttempted: 1,
+    ocrSucceeded: 1,
+  });
+});
+
+it("keeps a failed image out of ocrSucceeded and retryable DOM units", () => {
+  const store = createCoverageStore();
+  store.graphicControl("img-1");
+  store.ocrStarted("img-1");
+  store.ocrFailed("img-1", "provider timeout");
+  const snapshot = store.snapshot();
+  expect(snapshot.ocrAttempted).toBe(1);
+  expect(snapshot.ocrSucceeded).toBe(0);
+  expect(store.retryable()).toEqual([]);
+  expect(store.failedGraphics()).toEqual([{ id: "img-1", error: "provider timeout" }]);
+});

@@ -17,7 +17,20 @@ export async function sendToAllFrames(tabId, message, { getAllFrames, sendMessag
   );
 }
 
-const COUNTERS = ["eligible", "queued", "translated", "injected", "failed", "unsupported"];
+const COUNTERS = [
+  "eligible",
+  "queued",
+  "translated",
+  "injected",
+  "failed",
+  "unsupported",
+  // Graphics counters stay alongside, never folded into `eligible`, so text
+  // acceptance and image OCR can be read independently.
+  "graphicsEligible",
+  "graphicsControls",
+  "ocrAttempted",
+  "ocrSucceeded",
+];
 
 export function aggregateCoverage(frameResults) {
   const totals = {
@@ -27,6 +40,10 @@ export function aggregateCoverage(frameResults) {
     injected: 0,
     failed: 0,
     unsupported: 0,
+    graphicsEligible: 0,
+    graphicsControls: 0,
+    ocrAttempted: 0,
+    ocrSucceeded: 0,
     byReason: {},
     recent: [],
   };

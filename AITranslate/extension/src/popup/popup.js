@@ -186,6 +186,26 @@ async function init() {
   // the same default as storage.js's DEFAULT_SETTINGS.displayMode.
   setActiveMode(s.displayMode || "translation");
 
+  // Coverage is a nice-to-have, so it is fetched after the controls are already
+  // usable. If no content script answers, the row stays hidden rather than the
+  // popup waiting on a page that may not be translatable at all.
+  deferTask(async () => {
+    if (tab?.id == null) return;
+    const response = await browser.runtime.sendMessage({
+      type: MSG.COVERAGE_TAB_GET,
+      payload: { tabId: tab.id },
+    });
+    const coverage = response?.coverage;
+    if (!coverage?.eligible) return;
+    const parts = [`Translated ${coverage.injected}/${coverage.eligible}`];
+    if (coverage.failed) parts.push(`${coverage.failed} failed`);
+    if (coverage.unsupported) parts.push(`${coverage.unsupported} unsupported`);
+    if (coverage.ocrSucceeded) parts.push(`${coverage.ocrSucceeded} images read`);
+    const row = document.getElementById("coverage");
+    row.textContent = parts.join(" · ");
+    row.hidden = false;
+  });
+
   async function persist(extra) {
     const response = await browser.runtime.sendMessage({
       type: MSG.SAVE_SETTINGS,

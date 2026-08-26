@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, it, vi } from "vitest";
+import { createGraphicsController } from "../../src/content/graphicsController.js";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  document.body.innerHTML = "";
+  document.querySelectorAll("[data-xlate-ui]").forEach((node) => node.remove());
+});
+
+it("shows one quiet control for an eligible hovered image and preserves image clicks", () => {
+  document.body.innerHTML = `<a id="product" href="/p"><img id="banner" src="x.png"></a>`;
+  const image = document.querySelector("#banner");
+  image.getBoundingClientRect = () => ({ left: 20, top: 30, right: 220, bottom: 130, width: 200, height: 100 });
+  const recognize = vi.fn();
+  const controller = createGraphicsController({ document, recognize, minWidth: 80, minHeight: 40 });
+  controller.register(image);
+  image.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }));
+  const button = document.querySelector("[data-xlate-ocr-button]");
+  expect(button.dataset.visible).toBe("1");
+  expect(document.querySelector("#product").getAttribute("href")).toBe("/p");
+  button.click();
+  expect(recognize).toHaveBeenCalledWith(image, "graphic-1");
+  controller.dispose();
+});
+
+it("does not offer a control for a graphic below the size floor", () => {
+  document.body.innerHTML = `<img id="icon" src="i.png">`;
+  const icon = document.querySelector("#icon");
+  icon.getBoundingClientRect = () => ({ left: 0, top: 0, right: 16, bottom: 16, width: 16, height: 16 });
+  const controller = createGraphicsController({ document, recognize: vi.fn(), minWidth: 80, minHeight: 40 });
+  controller.register(icon);
+  const button = document.querySelector("[data-xlate-ocr-button]");
+  expect(button.disabled).toBe(true);
+  expect(button.dataset.eligible).toBeUndefined();
+  controller.dispose();
+});
+
+it("never starts recognition during registration", () => {
+  document.body.innerHTML = `<img id="banner" src="x.png">`;
+  const image = document.querySelector("#banner");
+  image.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100 });
+  const recognize = vi.fn();
+  const controller = createGraphicsController({ document, recognize });
+  controller.register(image);
+  controller.scan(document);
+  expect(recognize).not.toHaveBeenCalled();
+  controller.dispose();
+});
+
+it("counts an eligible graphic and its control in coverage", () => {
+  document.body.innerHTML = `<img id="banner" src="x.png">`;
+  const image = document.querySelector("#banner");
+  image.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100 });
+  const coverage = { graphicEligible: vi.fn(), graphicControl: vi.fn() };
+  const controller = createGraphicsController({ document, recognize: vi.fn(), coverage });
+  controller.register(image);
+  expect(coverage.graphicEligible).toHaveBeenCalledWith("graphic-1");
+  expect(coverage.graphicControl).toHaveBeenCalledWith("graphic-1");
+  controller.dispose();
+});

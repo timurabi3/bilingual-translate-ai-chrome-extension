@@ -1,0 +1,153 @@
+// Discovers images/canvases and offers one quiet control per graphic. Nothing
+// is recognized until a person asks: OCR is expensive, and scanning every image
+// on a storefront unprompted would burn CPU and provider quota for pictures
+// nobody wanted read.
+//
+// Controls live in a separate fixed layer rather than inside the image's parent.
+// Taobao wraps images in <a>, and a button nested inside a link is both invalid
+// HTML and a broken product click; a sibling layer leaves the page untouched.
+export function createGraphicsController({
+  document,
+  recognize,
+  coverage,
+  minWidth = 80,
+  minHeight = 40,
+}) {
+  const controls = new WeakMap();
+  const eligibility = new WeakMap();
+  let nextGraphicId = 1;
+
+  // One observer for every element, not one per element: a storefront can hold
+  // hundreds of images and per-element observers are a real cost.
+  const resizeObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) eligibility.get(entry.target)?.();
+  });
+
+  const layer = document.createElement("div");
+  layer.dataset.xlateUi = "graphics";
+  layer.className = "xlate-graphics-layer";
+  document.documentElement.appendChild(layer);
+
+  function position(element, button) {
+    const rect = element.getBoundingClientRect();
+    button.style.left = `${rect.right - 30}px`;
+    button.style.top = `${rect.top + 6}px`;
+  }
+
+  function register(element) {
+    if (controls.has(element)) return;
+    const graphicId = `graphic-${nextGraphicId++}`;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.xlateOcrButton = "1";
+    button.textContent = "译";
+    button.title = "Translate text in this image";
+    button.onclick = (event) => {
+      // Both are required: the control sits over a product link, and without
+      // stopPropagation the click would navigate as well as translate.
+      event.preventDefault();
+      event.stopPropagation();
+      recognize(element, graphicId);
+    };
+
+    const show = () => {
+      if (button.disabled) return;
+      position(element, button);
+      button.dataset.visible = "1";
+    };
+    const hide = () => {
+      if (!button.matches(":hover, :focus-visible")) delete button.dataset.visible;
+    };
+
+    element.addEventListener("pointerenter", show);
+    element.addEventListener("pointerleave", hide);
+    button.addEventListener("focus", show);
+    button.addEventListener("blur", hide);
+    layer.appendChild(button);
+    controls.set(element, button);
+
+    // Images often have no size until they load, so eligibility is re-evaluated
+    // rather than decided once at registration.
+    const updateEligibility = () => {
+      const rect = element.getBoundingClientRect();
+      const eligible = element.isConnected && rect.width >= minWidth && rect.height >= minHeight;
+      button.disabled = !eligible;
+      button.tabIndex = eligible ? 0 : -1;
+      if (eligible) {
+        button.dataset.eligible = "1";
+        button.dataset.graphicId = graphicId;
+        coverage?.graphicEligible(graphicId);
+        coverage?.graphicControl(graphicId);
+        position(element, button);
+      } else {
+        delete button.dataset.eligible;
+        delete button.dataset.visible;
+      }
+    };
+    eligibility.set(element, updateEligibility);
+    resizeObserver.observe(element);
+    updateEligibility();
+  }
+
+  function scan(root = document) {
+    const scope = root.querySelectorAll ? root : document;
+    scope.querySelectorAll("img,canvas").forEach(register);
+  }
+
+  // Graphics added after load (infinite scroll, carousels) need controls too.
+  const mutationObserver = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches?.("img,canvas")) register(node);
+        node.querySelectorAll?.("img,canvas").forEach(register);
+      }
+    }
+  });
+  mutationObserver.observe(document.documentElement, { childList: true, subtree: true });
+
+  // Tracks which eligible graphics are actually on screen, so the panel's
+  // "Scan visible graphics" acts on what the reader can see.
+  const visible = new Set();
+  const intersectionObserver =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) visible.add(entry.target);
+            else visible.delete(entry.target);
+          }
+        })
+      : null;
+
+  return {
+    register(element) {
+      register(element);
+      intersectionObserver?.observe(element);
+    },
+    scan(root) {
+      scan(root);
+    },
+    visibleGraphics() {
+      return [...visible].filter((element) => {
+        const button = controls.get(element);
+        return element.isConnected && button && !button.disabled;
+      });
+    },
+    graphicIdFor(element) {
+      return controls.get(element)?.dataset.graphicId || null;
+    },
+    reposition() {
+      document.querySelectorAll("img,canvas").forEach((element) => {
+        const button = controls.get(element);
+        if (button) position(element, button);
+      });
+    },
+    dispose() {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      intersectionObserver?.disconnect();
+      layer.remove();
+    },
+  };
+}

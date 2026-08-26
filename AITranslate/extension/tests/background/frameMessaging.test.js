@@ -98,3 +98,31 @@ describe("aggregateCoverage", () => {
     expect(totals.byReason["unreachable-frame"]).toBe(1);
   });
 });
+
+it("sums graphics counters across frames without touching DOM eligibility", () => {
+  const frame = (frameId, coverage) => ({ frameId, ok: true, response: { ok: true, coverage } });
+  const totals = aggregateCoverage([
+    frame(0, {
+      eligible: 10,
+      injected: 9,
+      graphicsEligible: 4,
+      graphicsControls: 4,
+      ocrAttempted: 2,
+      ocrSucceeded: 1,
+    }),
+    frame(1, {
+      eligible: 5,
+      injected: 5,
+      graphicsEligible: 3,
+      graphicsControls: 2,
+      ocrAttempted: 1,
+      ocrSucceeded: 1,
+    }),
+  ]);
+  expect(totals.eligible).toBe(15);
+  expect(totals.injected).toBe(14);
+  expect(totals.graphicsEligible).toBe(7);
+  expect(totals.graphicsControls).toBe(6);
+  expect(totals.ocrAttempted).toBe(3);
+  expect(totals.ocrSucceeded).toBe(2);
+});
