@@ -15,11 +15,12 @@ describe("collectBlocks", () => {
     expect(blocks.map((b) => b.text)).toEqual(["Hello", "Title", "Item"]);
   });
 
-  it("keeps inline markup as a single block's text", () => {
+  it("exposes each inline text node through the compatibility facade", () => {
     const r = root(`<p>Click <a href="#">here</a> now</p>`);
     const blocks = collectBlocks(r);
-    expect(blocks).toHaveLength(1);
-    expect(blocks[0].text).toBe("Click here now");
+    expect(blocks.map((b) => b.text)).toEqual(["Click", "here", "now"]);
+    expect(blocks[1].el.tagName).toBe("A");
+    expect(blocks.every((b) => b.unit.kind === "dom-text")).toBe(true);
   });
 
   it("skips scripts, prices, and empty nodes", () => {
@@ -78,12 +79,10 @@ describe("collectBlocks", () => {
     expect(blocks.map((b) => b.text)).toEqual(["电脑", "手机", "家电"]);
   });
 
-  it("merges inline children inside an anchor into one block", () => {
-    // <a> with mixed text + inline <b>, no block child -> one unit.
+  it("keeps inline children as exact text-node units", () => {
     const r = root(`<a>立即 <b>购买</b> 商品</a>`);
     const blocks = collectBlocks(r);
-    expect(blocks).toHaveLength(1);
-    expect(blocks[0].text).toBe("立即 购买 商品");
+    expect(blocks.map((b) => b.text)).toEqual(["立即", "购买", "商品"]);
   });
 
   it("collects the root element itself when it is a leaf block", () => {
@@ -109,13 +108,10 @@ describe("collectBlocks", () => {
     expect(blocks.map((b) => b.text)).toEqual(["第一段", "第二段"]);
   });
 
-  it("merges sibling formatting spans into one unit (no fragment soup)", () => {
-    // Taobao splits one phrase across spans: translating each separately gives
-    // "Free" + "registration" fragments — must be one unit.
+  it("keeps sibling formatting spans as independent, reversible units", () => {
     const r = root(`<div><span>免费</span><span>注册</span></div>`);
     const blocks = collectBlocks(r);
-    expect(blocks).toHaveLength(1);
-    expect(blocks[0].text).toBe("免费注册");
+    expect(blocks.map((b) => b.text)).toEqual(["免费", "注册"]);
   });
 
   it("still splits anchor children into separate units", () => {
