@@ -65,6 +65,10 @@ const MODEL_SUGGESTIONS = {
 let settings = null;
 let selectedId = null;
 
+function fallbackIds() {
+  return Array.isArray(settings.fallbackProviderIds) ? settings.fallbackProviderIds : [];
+}
+
 async function load() {
   const res = await browser.runtime.sendMessage({ type: MSG.GET_SETTINGS });
   settings = res.settings;
@@ -173,10 +177,53 @@ function renderList() {
     });
     box.onchange = async (e) => {
       p.enabled = e.target.checked;
+      // Disabled providers cannot participate in a fallback chain.
+      if (!p.enabled) settings.fallbackProviderIds = fallbackIds().filter((id) => id !== p.id);
       await persist();
+      renderList();
     };
 
-    ul.appendChild(el("li", { className: p.id === selectedId ? "selected" : "" }, name, badges, box));
+    const children = [name, badges, box];
+    if (p.enabled && settings.defaultProviderId !== p.id) {
+      const order = fallbackIds().indexOf(p.id);
+      const fallback = el("input", {
+        type: "checkbox",
+        checked: order !== -1,
+        title: "Use this provider when the default provider cannot translate a unit",
+      });
+      fallback.onchange = async (e) => {
+        const ids = fallbackIds().filter((id) => id !== p.id);
+        settings.fallbackProviderIds = e.target.checked ? [...ids, p.id] : ids;
+        await persist();
+        renderList();
+      };
+      const fallbackLabel = el("label", { title: "Use as fallback" }, fallback, text("span", "Fallback"));
+      children.push(fallbackLabel);
+
+      if (order !== -1) {
+        const position = text("span", `#${order + 1}`, { title: `Fallback order ${order + 1}` });
+        const up = text("button", "↑", { title: "Move fallback up", disabled: order === 0 });
+        const down = text("button", "↓", {
+          title: "Move fallback down",
+          disabled: order === fallbackIds().length - 1,
+        });
+        const move = async (direction) => {
+          const ids = [...fallbackIds()];
+          const from = ids.indexOf(p.id);
+          const to = from + direction;
+          if (from < 0 || to < 0 || to >= ids.length) return;
+          [ids[from], ids[to]] = [ids[to], ids[from]];
+          settings.fallbackProviderIds = ids;
+          await persist();
+          renderList();
+        };
+        up.onclick = () => move(-1);
+        down.onclick = () => move(1);
+        children.push(position, up, down);
+      }
+    }
+
+    ul.appendChild(el("li", { className: p.id === selectedId ? "selected" : "" }, ...children));
   }
 
   const presetUl = document.getElementById("preset-list");
@@ -296,8 +343,9 @@ function renderDetail() {
   def.textContent = "Set as default";
   def.onclick = async () => {
     settings.defaultProviderId = p.id;
+    settings.fallbackProviderIds = fallbackIds().filter((id) => id !== p.id);
     await persist();
-    renderList();
+    render();
   };
   actions.appendChild(def);
 
@@ -317,6 +365,7 @@ function renderDetail() {
   del.className = "danger";
   del.onclick = async () => {
     settings.providers = settings.providers.filter((x) => x.id !== p.id);
+    settings.fallbackProviderIds = fallbackIds().filter((id) => id !== p.id);
     if (settings.defaultProviderId === p.id) settings.defaultProviderId = settings.providers[0]?.id || "keyless";
     selectedId = null;
     await persist();
@@ -381,6 +430,9 @@ document.getElementById("import-config").onchange = async (e) => {
     if (imported.sourceLang) settings.sourceLang = imported.sourceLang;
     if (imported.displayMode) settings.displayMode = imported.displayMode;
     if (Array.isArray(imported.autoTranslateDomains)) settings.autoTranslateDomains = imported.autoTranslateDomains;
+    settings.fallbackProviderIds = Array.isArray(imported.fallbackProviderIds)
+      ? imported.fallbackProviderIds
+      : [];
     selectedId = null;
     await persist();
     render();

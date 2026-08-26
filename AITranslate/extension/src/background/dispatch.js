@@ -1,4 +1,5 @@
 import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
+import { translateWithIsolation } from "./resilientTranslate.js";
 
 // Older saved provider entries do not contain requiresKey, so keep their
 // established adapter-based behavior until a user changes or recreates them.
@@ -19,7 +20,7 @@ function cacheSet(map, key, value) {
 }
 
 /**
- * createDispatcher({ getAdapter, getSettings }) -> { translateBlocks }
+ * createDispatcher({ getAdapter, getSettings }) -> { translateBlocks, translateUnits }
  * Dependency-injected so it is unit-testable without browser globals.
  */
 export function createDispatcher({ getAdapter, getSettings }) {
@@ -71,5 +72,89 @@ export function createDispatcher({ getAdapter, getSettings }) {
     return results;
   }
 
-  return { translateBlocks };
+  async function translateUnits({ units, sourceLang, targetLang, providerId }) {
+    const settings = await getSettings();
+    const source = sourceLang || settings.sourceLang || "auto";
+    const target = targetLang || settings.targetLang;
+    const primary = resolveProvider(settings, providerId, { skipKeyCheck: true });
+    // A caller selecting a specific provider asked for exactly that provider;
+    // fallbacks only apply to the saved default-provider path.
+    const fallbackIds = providerId ? [] : (settings.fallbackProviderIds || []);
+    const chain = [primary, ...fallbackIds
+      .map((id) => settings.providers.find((provider) => provider.id === id))
+      .filter((provider) => provider?.enabled && provider.id !== primary.id)];
+    const ckey = (provider, pair, text) =>
+      `${provider.id}|${pair.sourceLang}|${pair.targetLang}|${text}`;
+    const results = units.map((unit) => ({ id: unit.id, ok: false, error: "not attempted" }));
+
+    for (const provider of chain) {
+      let pair;
+      try {
+        pair = resolveProviderLanguagePair(provider, source, target);
+      } catch (error) {
+        results.forEach((result, index) => {
+          if (!result.ok) {
+            results[index] = {
+              id: units[index].id,
+              ok: false,
+              error: String(error?.message || error),
+              providerId: provider.id,
+            };
+          }
+        });
+        continue;
+      }
+
+      for (let index = 0; index < results.length; index += 1) {
+        if (results[index].ok) continue;
+        const cached = cache.get(ckey(provider, pair, units[index].text));
+        if (cached !== undefined) {
+          results[index] = { id: units[index].id, ok: true, text: cached, providerId: provider.id };
+        }
+      }
+
+      const pending = results.map((result, index) => result.ok ? null : index)
+        .filter((index) => index !== null);
+      if (pending.length === 0) break;
+
+      if (providerRequiresKey(provider) && !provider.apiKey) {
+        results.forEach((result, index) => {
+          if (!result.ok) {
+            results[index] = {
+              id: units[index].id,
+              ok: false,
+              error: `API key missing for provider "${provider.name}"`,
+              providerId: provider.id,
+            };
+          }
+        });
+        continue;
+      }
+
+      const adapter = getAdapter(provider.adapter);
+      const texts = pending.map((index) => units[index].text);
+      const isolated = await translateWithIsolation(
+        texts,
+        (batch) => adapter.translate(batch, pair.sourceLang, pair.targetLang, provider),
+      );
+      isolated.forEach((item, offset) => {
+        const index = pending[offset];
+        if (item.ok) {
+          cacheSet(cache, ckey(provider, pair, units[index].text), item.text);
+          results[index] = { id: units[index].id, ok: true, text: item.text, providerId: provider.id };
+        } else {
+          results[index] = {
+            id: units[index].id,
+            ok: false,
+            error: item.error,
+            providerId: provider.id,
+          };
+        }
+      });
+    }
+
+    return results;
+  }
+
+  return { translateBlocks, translateUnits };
 }

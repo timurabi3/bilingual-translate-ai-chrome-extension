@@ -27,4 +27,21 @@ describe("keyless adapter", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
     await expect(keylessAdapter.translate(["x"], "auto", "de", {})).rejects.toThrow(/429/);
   });
+
+  it("limits concurrent requests while preserving input order", async () => {
+    const requests = [];
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => requests.push(resolve))));
+    const translation = keylessAdapter.translate(["one", "two", "three", "four", "five"], "auto", "de");
+
+    expect(requests).toHaveLength(4);
+    const response = (value) => ({ ok: true, json: async () => [[[value, "src", null, null]]] });
+    requests[1](response("two-de"));
+    await vi.waitFor(() => expect(requests).toHaveLength(5));
+    requests[0](response("one-de"));
+    requests[2](response("three-de"));
+    requests[3](response("four-de"));
+    requests[4](response("five-de"));
+
+    await expect(translation).resolves.toEqual(["one-de", "two-de", "three-de", "four-de", "five-de"]);
+  });
 });

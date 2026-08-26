@@ -41,6 +41,15 @@ async function handleMessage(msg) {
         setBadge("!");
         return { ok: false, error: String(e.message || e) };
       }
+    case MSG.TRANSLATE_UNITS:
+      try {
+        const results = await dispatcher.translateUnits(msg.payload);
+        setBadge(results.some((result) => !result.ok) ? "!" : "");
+        return { ok: true, results };
+      } catch (e) {
+        setBadge("!");
+        return { ok: false, error: String(e.message || e) };
+      }
     case MSG.GET_SETTINGS:
       return { ok: true, settings: await loadSettings() };
     case MSG.SAVE_SETTINGS:

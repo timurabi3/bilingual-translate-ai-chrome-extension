@@ -1,5 +1,6 @@
 export const MSG = {
   TRANSLATE_BLOCKS: "TRANSLATE_BLOCKS", // content -> background: {blocks, sourceLang, targetLang, providerId}
+  TRANSLATE_UNITS: "TRANSLATE_UNITS", // content -> background: {units, sourceLang, targetLang, providerId}
   TRANSLATE_RESULT: "TRANSLATE_RESULT",
   GET_SETTINGS: "GET_SETTINGS",
   SAVE_SETTINGS: "SAVE_SETTINGS",

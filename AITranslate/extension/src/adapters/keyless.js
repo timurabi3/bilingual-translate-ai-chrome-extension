@@ -24,13 +24,23 @@ async function translateOne(text, sourceLang, targetLang) {
   return (data[0] || []).map((seg) => seg[0]).join("");
 }
 
+async function mapConcurrent(items, limit, mapper) {
+  const output = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      output[index] = await mapper(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return output;
+}
+
 export const keylessAdapter = {
   id: "keyless",
-  async translate(blocks, sourceLang, targetLang) {
-    const out = [];
-    for (const b of blocks) {
-      out.push(await translateOne(b, sourceLang, targetLang));
-    }
-    return out;
+  translate(blocks, sourceLang, targetLang) {
+    return mapConcurrent(blocks, 4, (block) => translateOne(block, sourceLang, targetLang));
   },
 };

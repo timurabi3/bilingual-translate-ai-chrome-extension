@@ -113,6 +113,67 @@ describe("dispatcher", () => {
     expect(fakeAdapter.translate).toHaveBeenCalledTimes(2);
   });
 
+  it("uses only explicitly configured fallbacks", async () => {
+    const fallbackSettings = {
+      ...settings,
+      providers: [
+        { id: "primary", name: "Primary", adapter: "primary", enabled: true, requiresKey: false },
+        { id: "fallback", name: "Fallback", adapter: "fallback", enabled: true, requiresKey: false },
+      ],
+      defaultProviderId: "primary",
+      fallbackProviderIds: ["fallback"],
+    };
+    const adapters = {
+      primary: { translate: vi.fn(async () => { throw new Error("HTTP 503"); }) },
+      fallback: { translate: vi.fn(async (blocks) => blocks.map(() => "gerettet")) },
+    };
+    const dispatcher = createDispatcher({ getAdapter: (id) => adapters[id], getSettings: async () => fallbackSettings });
+
+    await expect(dispatcher.translateUnits({
+      units: [{ id: "u1", text: "saved" }], sourceLang: "en", targetLang: "de",
+    })).resolves.toEqual([{ id: "u1", ok: true, text: "gerettet", providerId: "fallback" }]);
+  });
+
+  it("skips a provider with an unsupported language pair and continues its explicit chain", async () => {
+    const fallbackSettings = {
+      ...settings,
+      providers: [
+        { id: "deepl", name: "DeepL", adapter: "classic-mt", variant: "deepl", enabled: true, requiresKey: false },
+        { id: "fallback", name: "Fallback", adapter: "openai-compat", enabled: true, requiresKey: false },
+      ],
+      defaultProviderId: "deepl",
+      fallbackProviderIds: ["fallback"],
+    };
+    const fallback = { translate: vi.fn(async (blocks) => blocks.map(() => "salvado")) };
+    const dispatcher = createDispatcher({
+      getAdapter: (id) => id === "openai-compat" ? fallback : { translate: vi.fn() },
+      getSettings: async () => fallbackSettings,
+    });
+
+    await expect(dispatcher.translateUnits({
+      units: [{ id: "u1", text: "saved" }], sourceLang: "yua", targetLang: "de",
+    })).resolves.toEqual([{ id: "u1", ok: true, text: "salvado", providerId: "fallback" }]);
+  });
+
+  it("uses an explicit fallback when the default provider is missing its key", async () => {
+    const fallbackSettings = {
+      ...settings,
+      providers: [
+        { id: "hosted", name: "Hosted", adapter: "openai-compat", enabled: true, requiresKey: true, apiKey: "" },
+        { id: "local", name: "Local", adapter: "openai-compat", enabled: true, requiresKey: false },
+      ],
+      defaultProviderId: "hosted",
+      fallbackProviderIds: ["local"],
+    };
+    const adapter = { translate: vi.fn(async () => ["lokal"]) };
+    const dispatcher = createDispatcher({ getAdapter: () => adapter, getSettings: async () => fallbackSettings });
+
+    await expect(dispatcher.translateUnits({
+      units: [{ id: "u1", text: "local" }], sourceLang: "en", targetLang: "de",
+    })).resolves.toEqual([{ id: "u1", ok: true, text: "lokal", providerId: "local" }]);
+    expect(adapter.translate).toHaveBeenCalledTimes(1);
+  });
+
   it("caps the cache so long pages don't grow memory forever", async () => {
     const blocks = Array.from({ length: 1001 }, (_, i) => "b" + i);
     const fakeAdapter = { translate: vi.fn(async (b) => b.map((x) => x + "!")) };
