@@ -20,6 +20,25 @@ export const DEFAULT_SETTINGS = {
 
 const KEY = "settings";
 
+function normalizeFallbackProviderIds(settings) {
+  const candidates = Array.isArray(settings.fallbackProviderIds)
+    ? settings.fallbackProviderIds
+    : [];
+  const enabledProviderIds = new Set(
+    settings.providers.filter((provider) => provider?.enabled).map((provider) => provider.id),
+  );
+  const seen = new Set();
+
+  return candidates.filter((id) => {
+    if (typeof id !== "string"
+      || id === settings.defaultProviderId
+      || !enabledProviderIds.has(id)
+      || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
 export function migrateSettings(raw = {}) {
   const sourceVersion = Number(raw.settingsSchemaVersion || 0);
   const providers = Array.isArray(raw.providers)
@@ -38,7 +57,11 @@ export function migrateSettings(raw = {}) {
   }
 
   settings.settingsSchemaVersion = SETTINGS_SCHEMA_VERSION;
-  if (!Array.isArray(settings.fallbackProviderIds)) settings.fallbackProviderIds = [];
+  const normalizedFallbackIds = normalizeFallbackProviderIds(settings);
+  if (JSON.stringify(settings.fallbackProviderIds) !== JSON.stringify(normalizedFallbackIds)) {
+    settings.fallbackProviderIds = normalizedFallbackIds;
+    changed = true;
+  }
   return { settings, changed };
 }
 
@@ -51,7 +74,7 @@ export async function loadSettings() {
 
 export async function saveSettings(partial) {
   const current = await loadSettings();
-  const next = { ...current, ...partial };
+  const { settings: next } = migrateSettings({ ...current, ...partial });
   await browser.storage.local.set({ [KEY]: next });
   return next;
 }

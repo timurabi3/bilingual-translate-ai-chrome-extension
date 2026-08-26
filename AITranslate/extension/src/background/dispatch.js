@@ -30,6 +30,9 @@ export function createDispatcher({ getAdapter, getSettings }) {
     const id = providerId || settings.defaultProviderId;
     const provider = settings.providers.find((item) => item.id === id) || settings.providers[0];
     if (!provider) throw new Error("No translation provider configured.");
+    if (!provider.enabled) {
+      throw new Error(`Translation provider "${provider.name}" is disabled. Enable it in Settings.`);
+    }
     if (!skipKeyCheck && providerRequiresKey(provider) && !provider.apiKey) {
       throw new Error(`API key missing for provider "${provider.name}". Set it in Settings.`);
     }
@@ -74,18 +77,36 @@ export function createDispatcher({ getAdapter, getSettings }) {
 
   async function translateUnits({ units, sourceLang, targetLang, providerId }) {
     const settings = await getSettings();
+    const providers = Array.isArray(settings.providers) ? settings.providers : [];
     const source = sourceLang || settings.sourceLang || "auto";
     const target = targetLang || settings.targetLang;
-    const primary = resolveProvider(settings, providerId, { skipKeyCheck: true });
+    // Keep the selected default in the candidate list even if it is disabled:
+    // only the chain builder below decides whether it may be called. This lets
+    // explicit, enabled fallbacks recover without silently promoting another provider.
+    const id = providerId || settings.defaultProviderId;
+    const primary = providers.find((item) => item.id === id);
     // A caller selecting a specific provider asked for exactly that provider;
     // fallbacks only apply to the saved default-provider path.
     const fallbackIds = providerId ? [] : (settings.fallbackProviderIds || []);
+    const seenProviderIds = new Set();
     const chain = [primary, ...fallbackIds
-      .map((id) => settings.providers.find((provider) => provider.id === id))
-      .filter((provider) => provider?.enabled && provider.id !== primary.id)];
+      .map((id) => providers.find((provider) => provider.id === id))]
+      .filter((provider) => {
+        if (!provider?.enabled || seenProviderIds.has(provider.id)) return false;
+        seenProviderIds.add(provider.id);
+        return true;
+      });
     const ckey = (provider, pair, text) =>
       `${provider.id}|${pair.sourceLang}|${pair.targetLang}|${text}`;
     const results = units.map((unit) => ({ id: unit.id, ok: false, error: "not attempted" }));
+
+    if (chain.length === 0) {
+      return units.map((unit) => ({
+        id: unit.id,
+        ok: false,
+        error: "No enabled translation provider configured.",
+      }));
+    }
 
     for (const provider of chain) {
       let pair;

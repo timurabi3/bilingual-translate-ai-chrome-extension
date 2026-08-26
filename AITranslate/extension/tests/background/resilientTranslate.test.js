@@ -26,6 +26,24 @@ describe("translateWithIsolation", () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
+  it("retries standard browser Failed to fetch errors only up to the configured bound", async () => {
+    const call = vi.fn().mockRejectedValue(new Error("Failed to fetch"));
+
+    await expect(translateWithIsolation(["x"], call, { delays: [0, 0] }))
+      .resolves.toEqual([{ ok: false, error: "Failed to fetch" }]);
+    expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps retrying the existing fetch failed error form", async () => {
+    const call = vi.fn()
+      .mockRejectedValueOnce(new Error("fetch failed"))
+      .mockResolvedValueOnce(["ok"]);
+
+    await expect(translateWithIsolation(["x"], call, { delays: [0] }))
+      .resolves.toEqual([{ ok: true, text: "ok" }]);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
   it("splits malformed batch responses until every unit is accounted for", async () => {
     const call = vi.fn(async (texts) => texts.length === 1 ? ["ok"] : ["wrong-count"]);
 

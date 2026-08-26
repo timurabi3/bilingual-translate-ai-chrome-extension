@@ -1,4 +1,4 @@
-const transient = (error) => /HTTP (408|425|429|5\d\d)|timed out|network|fetch failed/i
+const transient = (error) => /HTTP (408|425|429|5\d\d)|timed out|network|failed to fetch|fetch failed/i
   .test(String(error?.message || error));
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

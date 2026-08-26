@@ -174,6 +174,102 @@ describe("dispatcher", () => {
     expect(adapter.translate).toHaveBeenCalledTimes(1);
   });
 
+  it("does not call a disabled default provider and uses an enabled explicit fallback", async () => {
+    const fallbackSettings = {
+      ...settings,
+      providers: [
+        { id: "disabled-default", name: "Disabled default", adapter: "primary", enabled: false, requiresKey: false },
+        { id: "fallback", name: "Fallback", adapter: "fallback", enabled: true, requiresKey: false },
+      ],
+      defaultProviderId: "disabled-default",
+      fallbackProviderIds: ["fallback"],
+    };
+    const disabled = { translate: vi.fn() };
+    const fallback = { translate: vi.fn(async (blocks) => blocks.map(() => "recovered")) };
+    const dispatcher = createDispatcher({
+      getAdapter: (id) => id === "primary" ? disabled : fallback,
+      getSettings: async () => fallbackSettings,
+    });
+
+    await expect(dispatcher.translateUnits({
+      units: [{ id: "u1", text: "saved" }], sourceLang: "en", targetLang: "de",
+    })).resolves.toEqual([{ id: "u1", ok: true, text: "recovered", providerId: "fallback" }]);
+    expect(disabled.translate).not.toHaveBeenCalled();
+    expect(fallback.translate).toHaveBeenCalledOnce();
+  });
+
+  it("returns per-unit errors when no enabled provider can be attempted", async () => {
+    const disabledSettings = {
+      ...settings,
+      providers: [{ id: "disabled", name: "Disabled", adapter: "keyless", enabled: false }],
+      defaultProviderId: "disabled",
+      fallbackProviderIds: [],
+    };
+    const adapter = { translate: vi.fn() };
+    const dispatcher = createDispatcher({ getAdapter: () => adapter, getSettings: async () => disabledSettings });
+
+    await expect(dispatcher.translateUnits({
+      units: [{ id: "u1", text: "unavailable" }], sourceLang: "en", targetLang: "de",
+    })).resolves.toEqual([{
+      id: "u1",
+      ok: false,
+      error: "No enabled translation provider configured.",
+    }]);
+    expect(adapter.translate).not.toHaveBeenCalled();
+  });
+
+  it("defensively skips duplicate, unknown, disabled, and default fallback ids", async () => {
+    const fallbackSettings = {
+      ...settings,
+      providers: [
+        { id: "primary", name: "Primary", adapter: "primary", enabled: true, requiresKey: false },
+        { id: "fallback", name: "Fallback", adapter: "fallback", enabled: true, requiresKey: false },
+        { id: "disabled", name: "Disabled", adapter: "disabled", enabled: false, requiresKey: false },
+      ],
+      defaultProviderId: "primary",
+      fallbackProviderIds: ["unknown", "primary", "disabled", "fallback", "fallback"],
+    };
+    const primary = { translate: vi.fn(async () => { throw new Error("HTTP 400"); }) };
+    const fallback = { translate: vi.fn(async (blocks) => blocks.map(() => "recovered")) };
+    const disabled = { translate: vi.fn() };
+    const dispatcher = createDispatcher({
+      getAdapter: (id) => ({ primary, fallback, disabled })[id],
+      getSettings: async () => fallbackSettings,
+    });
+
+    await expect(dispatcher.translateUnits({
+      units: [{ id: "u1", text: "saved" }], sourceLang: "en", targetLang: "de",
+    })).resolves.toEqual([{ id: "u1", ok: true, text: "recovered", providerId: "fallback" }]);
+    expect(primary.translate).toHaveBeenCalledOnce();
+    expect(fallback.translate).toHaveBeenCalledOnce();
+    expect(disabled.translate).not.toHaveBeenCalled();
+  });
+
+  it("keeps translateUnits cache entries separate by provider, source, and target", async () => {
+    const unitSettings = {
+      ...settings,
+      providers: [
+        { id: "p1", name: "First", adapter: "p1", enabled: true, requiresKey: false },
+        { id: "p2", name: "Second", adapter: "p2", enabled: true, requiresKey: false },
+      ],
+      defaultProviderId: "p1",
+    };
+    const adapters = {
+      p1: { translate: vi.fn(async ([text], source, target) => [`p1:${source}:${target}:${text}`]) },
+      p2: { translate: vi.fn(async ([text], source, target) => [`p2:${source}:${target}:${text}`]) },
+    };
+    const dispatcher = createDispatcher({ getAdapter: (id) => adapters[id], getSettings: async () => unitSettings });
+
+    await dispatcher.translateUnits({ units: [{ id: "u1", text: "gift" }], sourceLang: "en", targetLang: "de", providerId: "p1" });
+    await dispatcher.translateUnits({ units: [{ id: "u2", text: "gift" }], sourceLang: "fr", targetLang: "de", providerId: "p1" });
+    await dispatcher.translateUnits({ units: [{ id: "u3", text: "gift" }], sourceLang: "fr", targetLang: "es", providerId: "p1" });
+    const out = await dispatcher.translateUnits({ units: [{ id: "u4", text: "gift" }], sourceLang: "fr", targetLang: "es", providerId: "p2" });
+
+    expect(out).toEqual([{ id: "u4", ok: true, text: "p2:fr:es:gift", providerId: "p2" }]);
+    expect(adapters.p1.translate).toHaveBeenCalledTimes(3);
+    expect(adapters.p2.translate).toHaveBeenCalledOnce();
+  });
+
   it("caps the cache so long pages don't grow memory forever", async () => {
     const blocks = Array.from({ length: 1001 }, (_, i) => "b" + i);
     const fakeAdapter = { translate: vi.fn(async (b) => b.map((x) => x + "!")) };

@@ -81,4 +81,39 @@ describe("storage", () => {
 
     expect((await loadSettings()).displayMode).toBe("bilingual");
   });
+
+  it("removes invalid fallback ids from persisted settings", async () => {
+    await browser.storage.local.set({
+      settings: {
+        settingsSchemaVersion: 2,
+        providers: [
+          { id: "primary", name: "Primary", adapter: "keyless", enabled: true },
+          { id: "fallback", name: "Fallback", adapter: "keyless", enabled: true },
+          { id: "disabled", name: "Disabled", adapter: "keyless", enabled: false },
+          { id: "on-device", name: "On-device", adapter: "on-device", enabled: false },
+        ],
+        defaultProviderId: "primary",
+        fallbackProviderIds: ["unknown", "primary", "disabled", "fallback", "fallback"],
+      },
+    });
+
+    await expect(loadSettings()).resolves.toMatchObject({ fallbackProviderIds: ["fallback"] });
+    expect((await browser.storage.local.get("settings")).settings.fallbackProviderIds).toEqual(["fallback"]);
+  });
+
+  it("normalizes imported settings before saving them", async () => {
+    const imported = {
+      providers: [
+        { id: "primary", name: "Primary", adapter: "keyless", enabled: true },
+        { id: "fallback", name: "Fallback", adapter: "keyless", enabled: true },
+        { id: "disabled", name: "Disabled", adapter: "keyless", enabled: false },
+        { id: "on-device", name: "On-device", adapter: "on-device", enabled: false },
+      ],
+      defaultProviderId: "primary",
+      fallbackProviderIds: ["unknown", "primary", "disabled", "fallback", "fallback"],
+    };
+
+    await expect(saveSettings(imported)).resolves.toMatchObject({ fallbackProviderIds: ["fallback"] });
+    expect((await browser.storage.local.get("settings")).settings.fallbackProviderIds).toEqual(["fallback"]);
+  });
 });

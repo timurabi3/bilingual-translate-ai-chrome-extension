@@ -434,7 +434,7 @@ document.getElementById("import-config").onchange = async (e) => {
       ? imported.fallbackProviderIds
       : [];
     selectedId = null;
-    await persist();
+    settings = (await persist()).settings;
     render();
   } catch (err) {
     alert("Import failed: " + err.message);
