@@ -13,8 +13,10 @@ export function createGraphicsController({
   minWidth = 80,
   minHeight = 40,
 }) {
-  const controls = new WeakMap();
-  const eligibility = new WeakMap();
+  const controls = new Map();
+  const eligibility = new Map();
+  const visible = new Set();
+  let intersectionObserver = null;
   let nextGraphicId = 1;
 
   // One observer for every element, not one per element: a storefront can hold
@@ -35,12 +37,16 @@ export function createGraphicsController({
   }
 
   function register(element) {
-    if (controls.has(element)) return;
+    if (controls.has(element)) {
+      eligibility.get(element)?.();
+      return;
+    }
     const graphicId = `graphic-${nextGraphicId++}`;
 
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.xlateOcrButton = "1";
+    button.dataset.graphicId = graphicId;
     button.textContent = "译";
     button.title = "Translate text in this image";
     button.onclick = (event) => {
@@ -76,7 +82,6 @@ export function createGraphicsController({
       button.tabIndex = eligible ? 0 : -1;
       if (eligible) {
         button.dataset.eligible = "1";
-        button.dataset.graphicId = graphicId;
         coverage?.graphicEligible(graphicId);
         coverage?.graphicControl(graphicId);
         position(element, button);
@@ -90,7 +95,22 @@ export function createGraphicsController({
     updateEligibility();
   }
 
+  function pruneDisconnected() {
+    for (const [element, button] of controls) {
+      if (element.isConnected) continue;
+      const graphicId = button.dataset.graphicId;
+      coverage?.removeGraphic?.(graphicId);
+      resizeObserver.unobserve?.(element);
+      intersectionObserver?.unobserve(element);
+      visible.delete(element);
+      button.remove();
+      controls.delete(element);
+      eligibility.delete(element);
+    }
+  }
+
   function scan(root = document) {
+    pruneDisconnected();
     const scope = root.querySelectorAll ? root : document;
     scope.querySelectorAll("img,canvas").forEach(register);
   }
@@ -104,13 +124,13 @@ export function createGraphicsController({
         node.querySelectorAll?.("img,canvas").forEach(register);
       }
     }
+    pruneDisconnected();
   });
   mutationObserver.observe(document.documentElement, { childList: true, subtree: true });
 
   // Tracks which eligible graphics are actually on screen, so the panel's
   // "Scan visible graphics" acts on what the reader can see.
-  const visible = new Set();
-  const intersectionObserver =
+  intersectionObserver =
     typeof IntersectionObserver === "function"
       ? new IntersectionObserver((entries) => {
           for (const entry of entries) {
@@ -147,6 +167,9 @@ export function createGraphicsController({
       resizeObserver.disconnect();
       mutationObserver.disconnect();
       intersectionObserver?.disconnect();
+      controls.clear();
+      eligibility.clear();
+      visible.clear();
       layer.remove();
     },
   };

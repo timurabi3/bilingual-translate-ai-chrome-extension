@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from "vitest";
 import { createGraphicsController } from "../../src/content/graphicsController.js";
+import { createCoverageStore } from "../../src/content/coverageStore.js";
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -63,5 +64,22 @@ it("counts an eligible graphic and its control in coverage", () => {
   controller.register(image);
   expect(coverage.graphicEligible).toHaveBeenCalledWith("graphic-1");
   expect(coverage.graphicControl).toHaveBeenCalledWith("graphic-1");
+  controller.dispose();
+});
+
+it("prunes coverage for a graphic removed before a later translation scan", () => {
+  document.body.innerHTML = `<img id="kept" src="kept.png"><img id="removed" src="removed.png">`;
+  for (const image of document.querySelectorAll("img")) {
+    image.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100 });
+  }
+  const coverage = createCoverageStore();
+  const controller = createGraphicsController({ document, recognize: vi.fn(), coverage });
+  controller.scan(document);
+  expect(coverage.snapshot()).toMatchObject({ graphicsEligible: 2, graphicsControls: 2 });
+
+  document.querySelector("#removed").remove();
+  controller.scan(document);
+
+  expect(coverage.snapshot()).toMatchObject({ graphicsEligible: 1, graphicsControls: 1 });
   controller.dispose();
 });

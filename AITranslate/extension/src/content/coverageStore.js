@@ -60,6 +60,15 @@ export function createCoverageStore({ historyLimit = 50 } = {}) {
       });
       remember({ unitId: id, type: "ocr-failure", preview: preview(error) });
     },
+    removeGraphic(id) {
+      graphics.delete(id);
+      for (const [key, item] of unsupportedRecords) {
+        if (item.id === id) unsupportedRecords.delete(key);
+      }
+      for (let index = recent.length - 1; index >= 0; index -= 1) {
+        if (recent[index].unitId === id) recent.splice(index, 1);
+      }
+    },
     // DOM units only: a failed image is retried through its own control, which
     // still knows which element to re-read.
     retryable() { return [...units.values()].filter((unit) => unit.failed && !unit.injected); },
@@ -91,6 +100,15 @@ export function createCoverageStore({ historyLimit = 50 } = {}) {
         byReason,
         recent: recent.map((item) => ({ ...item })),
       };
+    },
+    // A new DOM translation run replaces the text-unit attempt, but does not
+    // recreate existing graphic controls, OCR results, or closed-shadow facts.
+    // Keep those structural records and discard only DOM failure history.
+    resetTranslationUnits() {
+      units.clear();
+      for (let index = recent.length - 1; index >= 0; index -= 1) {
+        if (recent[index].type === "failure") recent.splice(index, 1);
+      }
     },
     reset() {
       units.clear();

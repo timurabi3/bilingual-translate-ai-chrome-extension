@@ -223,7 +223,10 @@ async function recognizeGraphic(element, graphicId) {
 }
 
 function ensureGraphicsUi() {
-  if (graphics) return;
+  if (graphics) {
+    graphics.scan(document);
+    return;
+  }
   ocrOverlay = createOcrOverlay({
     document,
     onRetry: (element) => recognizeGraphic(element, graphics?.graphicIdFor(element)),
@@ -318,7 +321,7 @@ async function runTranslation({ sourceLang, targetLang, providerId, settings, ..
     providerId,
   };
   clearUnitTranslations();
-  coverageStore.reset();
+  coverageStore.resetTranslationUnits();
   enqueueUnits(document.body);
   // The document collector cannot cross shadow boundaries. On later runs the
   // registry already knows every open root, so include them before the run is
