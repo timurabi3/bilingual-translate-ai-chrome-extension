@@ -4,7 +4,7 @@ import { PRESETS } from "../../src/presets.js";
 
 describe("registry", () => {
   it("resolves each adapter id to an object with translate()", () => {
-    for (const id of ["keyless", "openai-compat", "classic-mt", "anthropic"]) {
+    for (const id of ["keyless", "openai-compat", "classic-mt", "anthropic", "gemini"]) {
       const a = getAdapter(id);
       expect(typeof a.translate).toBe("function");
     }
@@ -34,6 +34,7 @@ describe("presets", () => {
     expect(ids).toContain("deepseek");
     expect(ids).toContain("deepl");
     expect(ids).toContain("anthropic");
+    expect(ids).toContain("gemini");
   });
 
   it("includes every missing OpenAI-compatible family from project 44", () => {
@@ -46,5 +47,9 @@ describe("presets", () => {
     expect(byId.minimax.requestExtras).toEqual({ thinking: { type: "disabled" } });
     expect(byId.glm.requestExtras).toEqual({ thinking: { type: "disabled" } });
     expect(byId["custom-openai"].requiresKey).toBe(false);
+  });
+
+  it("connects the Gemini preset to the Gemini adapter", () => {
+    expect(PRESETS.find((item) => item.id === "gemini").adapter).toBe("gemini");
   });
 });

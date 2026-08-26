@@ -39,6 +39,41 @@ describe("openai-compat adapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("omits temperature and merges provider request extras last", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(chatResponse("1. Hallo"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await openaiCompatAdapter.translate(["Hello"], "en", "de", {
+      ...CONFIG,
+      omitTemperature: true,
+      requestExtras: { thinking: { type: "disabled" } },
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.temperature).toBeUndefined();
+    expect(body.thinking).toEqual({ type: "disabled" });
+  });
+
+  it("keeps temperature zero for existing presets", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(chatResponse("1. Hallo"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await openaiCompatAdapter.translate(["Hello"], "en", "de", CONFIG);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).temperature).toBe(0);
+  });
+
+  it("removes numbering from one-item fallback replies", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(chatResponse("wrong count"))
+      .mockResolvedValueOnce(chatResponse("1. Hallo"))
+      .mockResolvedValueOnce(chatResponse("1. Welt"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(openaiCompatAdapter.translate(["Hello", "World"], "en", "de", CONFIG))
+      .resolves.toEqual(["Hallo", "Welt"]);
+  });
+
   it("throws labeled error on 401", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
     await expect(openaiCompatAdapter.translate(["x"], "auto", "de", CONFIG)).rejects.toThrow(/401/);

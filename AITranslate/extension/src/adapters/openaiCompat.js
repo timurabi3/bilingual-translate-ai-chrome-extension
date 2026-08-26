@@ -12,6 +12,15 @@ function systemPrompt(sourceLang, targetLang) {
 const FETCH_TIMEOUT_MS = 30000;
 
 async function call(content, config) {
+  const body = {
+    model: config.model,
+    messages: [
+      { role: "system", content: content.system },
+      { role: "user", content: content.user },
+    ],
+    ...(config.omitTemperature ? {} : { temperature: 0 }),
+    ...(config.requestExtras || {}),
+  };
   let res;
   try {
     res = await fetch(config.apiUrl, {
@@ -20,14 +29,7 @@ async function call(content, config) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${config.apiKey}`,
       },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: "system", content: content.system },
-          { role: "user", content: content.user },
-        ],
-        temperature: 0,
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (e) {
@@ -51,8 +53,8 @@ export const openaiCompatAdapter = {
     // Fallback: one request per block.
     const out = [];
     for (const b of blocks) {
-      const r = await call({ system, user: b }, config);
-      out.push(r.trim());
+      const r = await call({ system, user: buildNumberedPrompt([b]) }, config);
+      out.push(parseNumberedResponse(r, 1)?.[0] ?? r.trim());
     }
     return out;
   },

@@ -10,6 +10,7 @@ const ADAPTER_TYPES = [
   { value: "openai-compat", label: "OpenAI-compatible (OpenAI, DeepSeek, Groq, Ollama…)", hint: "Any service that speaks the OpenAI /chat/completions API. Pick the model below or type your own." },
   { value: "classic-mt", label: "Classic MT (DeepL / Google Cloud)", hint: "Dedicated translation APIs instead of LLMs. Usually cheaper and faster for whole pages." },
   { value: "anthropic", label: "Anthropic (Claude)", hint: "Claude directly via Anthropic's /v1/messages API." },
+  { value: "gemini", label: "Google Gemini", hint: "Gemini directly via Google's native generateContent API." },
 ];
 
 // Sensible defaults that fill empty fields when you switch adapter type.
@@ -18,6 +19,7 @@ const ADAPTER_TEMPLATES = {
   "openai-compat": { apiUrl: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
   "classic-mt": { apiUrl: "https://api-free.deepl.com/v2/translate", variant: "deepl" },
   anthropic: { apiUrl: "https://api.anthropic.com/v1/messages", model: "claude-haiku-4-5-20251001" },
+  gemini: { apiUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.5-flash" },
 };
 
 // Common model names so you can pick instead of knowing exact IDs.
@@ -54,6 +56,9 @@ const MODEL_SUGGESTIONS = {
     "claude-haiku-4-5-20251001",
     "claude-sonnet-4-5-20250929",
     "claude-opus-4-5-20251101",
+  ],
+  gemini: [
+    "gemini-3.5-flash",
   ],
 };
 
