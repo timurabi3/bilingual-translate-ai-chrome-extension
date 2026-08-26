@@ -7,6 +7,9 @@ export const MSG = {
   TEST_PROVIDER: "TEST_PROVIDER", // settings -> background: {provider}
   TRIGGER_TRANSLATE: "TRIGGER_TRANSLATE", // popup -> content
   SET_DISPLAY_MODE: "SET_DISPLAY_MODE",
+  COVERAGE_GET: "COVERAGE_GET", // popup/devtools -> content
+  COVERAGE_RESET: "COVERAGE_RESET", // popup/devtools -> content
+  COVERAGE_RETRY_FAILED: "COVERAGE_RETRY_FAILED", // popup/devtools -> content
   // On-device Translator API (Chrome only, runs in the offscreen document).
   OD_TRANSLATE: "OD_TRANSLATE", // {blocks, sourceLang, targetLang} -> {ok, translations}
   OD_AVAILABILITY: "OD_AVAILABILITY", // {sourceLang, targetLang} -> {ok, state}

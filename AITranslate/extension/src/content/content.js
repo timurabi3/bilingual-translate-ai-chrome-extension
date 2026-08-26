@@ -1,143 +1,145 @@
-import { collectBlocks } from "../segment/segmenter.js";
-import { injectTranslation, removeAllTranslations, setDisplayMode } from "./inject.js";
+import { collectTranslationUnits } from "../segment/translationUnits.js";
+import { removeAllTranslations } from "./inject.js";
+import { createCoverageStore } from "./coverageStore.js";
+import { createTranslationScheduler } from "./scheduler.js";
+import { createUnitStore } from "./unitStore.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
 import { resolveSourceLang } from "../common/langs.js";
 
 const BATCH = 20;
+const unitStore = createUnitStore(document);
+const coverageStore = createCoverageStore();
+const knownUnits = new Map();
 
-let translating = false;
-
-// Mirrors the popup's saved display-mode setting so every freshly injected
-// batch (page load, auto-translate, mutation-observer batches) renders in the
-// mode the user picked instead of always defaulting to bilingual. Seeded from
-// GET_SETTINGS below and kept in sync when the popup sends SET_DISPLAY_MODE.
+let translationOptions = { sourceLang: "auto", targetLang: undefined };
 let currentDisplayMode = "translation";
-
-async function requestTranslate(texts, sourceLang, targetLang) {
-  const res = await browser.runtime.sendMessage({
-    type: MSG.TRANSLATE_BLOCKS,
-    payload: { blocks: texts, sourceLang, targetLang },
-  });
-  if (!res.ok) throw new Error(res.error);
-  return res.translations;
-}
-
-// Vertical distance from the top of the viewport. Blocks closest to (or inside)
-// the viewport translate first, so a long Taobao page fills in where the user is
-// looking instead of top-to-bottom from the page origin.
-function viewportDistance(el) {
-  const r = el.getBoundingClientRect();
-  if (r.bottom < 0) return Math.abs(r.bottom) + 100000; // above viewport, deprioritise
-  return Math.max(0, r.top);
-}
-
-async function translateBatch(slice, opts) {
-  try {
-    const translations = await requestTranslate(slice.map((b) => b.text), opts.sourceLang, opts.targetLang);
-    slice.forEach((b, j) => {
-      if (translations[j]) injectTranslation(b.el, translations[j]);
-    });
-  } catch (e) {
-    slice.forEach((b) => markError(b.el, e.message));
-  }
-}
-
-async function translatePage({ sourceLang, targetLang }) {
-  if (translating) return;
-  translating = true;
-  try {
-    const resolvedSource = resolveSourceLang(sourceLang);
-    const blocks = collectBlocks(document.body)
-      .filter((b) => !b.el.hasAttribute("data-xlate-orig"))
-      .sort((a, b) => viewportDistance(a.el) - viewportDistance(b.el));
-
-    for (let i = 0; i < blocks.length; i += BATCH) {
-      await translateBatch(blocks.slice(i, i + BATCH), { sourceLang: resolvedSource, targetLang });
-    }
-    // Apply the user's saved display mode to the batch just injected — without
-    // this, every page load renders bilingual regardless of the setting.
-    setDisplayMode(document.body, currentDisplayMode);
-    observeMutations({ sourceLang: resolvedSource, targetLang });
-  } finally {
-    translating = false;
-  }
-}
-
-function markError(el, reason) {
-  if (el.hasAttribute("data-xlate-orig")) return;
-  el.setAttribute("data-xlate-orig", "1");
-  const warn = el.ownerDocument.createElement("span");
-  warn.setAttribute("data-xlate", "1");
-  warn.className = "xlate-error";
-  warn.textContent = " ⚠";
-  warn.title = reason;
-  el.after(warn);
-}
-
+let activeTranslation = null;
 let observer = null;
-function observeMutations(opts) {
+
+function viewportDistance(anchor) {
+  const rect = anchor.getBoundingClientRect();
+  if (rect.bottom < 0) return Math.abs(rect.bottom) + 100000;
+  return Math.max(0, rect.top);
+}
+
+async function translate(units) {
+  const response = await browser.runtime.sendMessage({
+    type: MSG.TRANSLATE_UNITS,
+    payload: {
+      units: units.map(({ id, text }) => ({ id, text })),
+      sourceLang: translationOptions.sourceLang,
+      targetLang: translationOptions.targetLang,
+    },
+  });
+  if (!response?.ok) throw new Error(response?.error || "translation worker unavailable");
+  return response.results;
+}
+
+function inject(unit, text) {
+  unitStore.register(unit);
+  unitStore.setTranslation(unit.id, text);
+}
+
+const scheduler = createTranslationScheduler({
+  translate,
+  inject,
+  coverage: coverageStore,
+  batchSize: BATCH,
+});
+
+function enqueueUnits(root) {
+  for (const unit of collectTranslationUnits(root)) {
+    const scheduled = { ...unit, priority: viewportDistance(unit.anchor) };
+    knownUnits.set(scheduled.id, scheduled);
+    scheduler.enqueue(scheduled);
+  }
+}
+
+function clearUnitTranslations() {
+  scheduler.clear();
+  knownUnits.clear();
+  for (const record of unitStore.values()) unitStore.remove(record.id);
+  // Remove a stale legacy/error rendering from an earlier extension version.
+  removeAllTranslations(document.body);
+}
+
+function observeMutations() {
   if (observer) return;
-  let pending = [];
+  let pendingRoots = [];
   let timer = null;
   observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      for (const node of m.addedNodes) {
-        if (node.nodeType === 1 && !node.hasAttribute("data-xlate")) pending.push(node);
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType === 1 && !node.hasAttribute("data-xlate")) pendingRoots.push(node);
       }
     }
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      const roots = pending;
-      pending = [];
-      const fresh = [];
-      for (const r of roots) {
-        if (!r.isConnected) continue;
-        for (const b of collectBlocks(r)) {
-          if (!b.el.hasAttribute("data-xlate-orig")) fresh.push(b);
-        }
+      const roots = pendingRoots;
+      pendingRoots = [];
+      for (const root of roots) {
+        if (root.isConnected) enqueueUnits(root);
       }
-      if (fresh.length === 0) return;
-      for (let i = 0; i < fresh.length; i += BATCH) {
-        await translateBatch(fresh.slice(i, i + BATCH), opts);
-      }
-      // Freshly injected nodes from lazy-loaded/dynamic content also need the
-      // saved display mode applied, or late content reverts to bilingual.
-      setDisplayMode(document.body, currentDisplayMode);
+      await scheduler.flush();
     }, 400);
   });
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
+async function translatePage({ sourceLang, targetLang } = {}) {
+  if (activeTranslation) return activeTranslation;
+
+  activeTranslation = (async () => {
+    translationOptions = { sourceLang: resolveSourceLang(sourceLang), targetLang };
+    clearUnitTranslations();
+    coverageStore.reset();
+    enqueueUnits(document.body);
+    await scheduler.flush();
+    observeMutations();
+  })().finally(() => { activeTranslation = null; });
+  return activeTranslation;
+}
+
 browser.runtime.onMessage.addListener(async (msg) => {
   if (msg.type === MSG.TRIGGER_TRANSLATE) {
-    // Clear previous translations first so switching language actually
-    // re-translates instead of leaving stale blocks behind.
-    removeAllTranslations(document.body);
+    // Return the in-flight run instead of clearing its DOM half way through.
     await translatePage(msg.payload);
     return { ok: true };
   }
   if (msg.type === MSG.SET_DISPLAY_MODE) {
     currentDisplayMode = msg.payload.mode;
-    // All three modes are now plain visibility toggles on the existing DOM —
-    // "original" no longer force-removes translations, so switching back to
-    // "translation"/"bilingual" is instant and never needs a paid re-translate.
-    setDisplayMode(document.body, currentDisplayMode);
+    unitStore.setMode(currentDisplayMode);
     return { ok: true };
   }
+  if (msg.type === MSG.COVERAGE_GET) return { ok: true, coverage: coverageStore.snapshot() };
+  if (msg.type === MSG.COVERAGE_RESET) {
+    coverageStore.reset();
+    return { ok: true, coverage: coverageStore.snapshot() };
+  }
+  if (msg.type === MSG.COVERAGE_RETRY_FAILED) {
+    for (const item of coverageStore.retryable()) {
+      const unit = knownUnits.get(item.id);
+      if (unit?.node?.isConnected) scheduler.enqueue({ ...unit, priority: viewportDistance(unit.anchor) });
+    }
+    await scheduler.flush();
+    return { ok: true, coverage: coverageStore.snapshot() };
+  }
+  return undefined;
 });
 
 // Auto-translate: pages whose domain is in the settings list translate on load,
 // no clicks needed.
 (async () => {
   try {
-    const res = await browser.runtime.sendMessage({ type: MSG.GET_SETTINGS });
-    const s = res && res.settings;
-    if (s && s.displayMode) currentDisplayMode = s.displayMode;
-    if (!s || !Array.isArray(s.autoTranslateDomains) || s.autoTranslateDomains.length === 0) return;
-    if (s.autoTranslateDomains.some((d) => domainMatches(location.hostname, d))) {
-      await translatePage({ sourceLang: s.sourceLang, targetLang: s.targetLang });
+    const response = await browser.runtime.sendMessage({ type: MSG.GET_SETTINGS });
+    const settings = response?.settings;
+    if (settings?.displayMode) {
+      currentDisplayMode = settings.displayMode;
+      unitStore.setMode(currentDisplayMode);
     }
+    if (!settings?.autoTranslateDomains?.some((domain) => domainMatches(location.hostname, domain))) return;
+    await translatePage({ sourceLang: settings.sourceLang, targetLang: settings.targetLang });
   } catch {
     // Service worker may be restarting; the next load retries.
   }
