@@ -36,6 +36,27 @@ let ocrOverlay = null;
 let coveragePanel = null;
 // graphicId -> element, so a retry from the panel knows what to re-read.
 const graphicElements = new Map();
+// Which non-body text to collect. Replaced from settings once they are known.
+let collectOptions = { attributes: ["alt", "title", "aria-label", "placeholder"], svgText: true };
+
+// An attribute unit is anchored to an element, a text unit to a text node.
+const unitTarget = (unit) => (unit?.kind === "attribute" ? unit.element : unit?.node);
+
+function isOwnRendering(unit) {
+  return unit.kind === "attribute"
+    ? unitStore.isInternalAttributeValue(unit.element, unit.attribute)
+    : unitStore.isInternalTextValue(unit.node);
+}
+
+function applyCollectionSettings(settings) {
+  if (!settings) return;
+  if (Array.isArray(settings.translateAttributes)) {
+    collectOptions = { ...collectOptions, attributes: settings.translateAttributes };
+  }
+  if (typeof settings.translateSvgText === "boolean") {
+    collectOptions = { ...collectOptions, svgText: settings.translateSvgText };
+  }
+}
 
 function viewportDistance(anchor) {
   const rect = anchor.getBoundingClientRect();
@@ -90,7 +111,7 @@ function enqueueUnit(unit) {
 // Collect with includeHidden so invisible units are remembered instead of
 // dropped, and schedule only what is displayable right now.
 function enqueueUnits(root) {
-  for (const unit of collectTranslationUnits(root, { includeHidden: true })) {
+  for (const unit of collectTranslationUnits(root, { includeHidden: true, ...collectOptions })) {
     if (!unit.visible) {
       if (!knownUnits.has(unit.id)) hiddenUnits.set(unit.id, unit);
       continue;
@@ -99,7 +120,7 @@ function enqueueUnits(root) {
     if (known) {
       // Order matters: once translated, this node's text IS the translation, so
       // a change check would fire forever. Ask "did I write this?" first.
-      if (unitStore.isInternalTextValue(unit.node)) continue;
+      if (isOwnRendering(unit)) continue;
       if (known.text === unit.text) continue;
       // The page replaced the text itself. It becomes the new reversible
       // original; otherwise the stale translation would overwrite the page.
@@ -141,7 +162,7 @@ const toPlainRect = (rect) => ({
 async function retryFailedUnits() {
   for (const item of coverageStore.retryable()) {
     const unit = knownUnits.get(item.id);
-    if (unit?.node?.isConnected) {
+    if (unitTarget(unit)?.isConnected) {
       scheduler.enqueue({ ...unit, priority: viewportDistance(unit.anchor) });
     }
   }
@@ -268,13 +289,14 @@ async function flushRevealedUnits() {
   if (!hiddenUnits.size || translationRuns.restartPending()) return;
   let revealed = false;
   for (const [id, unit] of [...hiddenUnits]) {
-    if (!unit.node.isConnected) {
+    if (!unitTarget(unit)?.isConnected) {
       hiddenUnits.delete(id);
       continue;
     }
-    const fresh = collectTranslationUnits(unit.anchor, { includeHidden: true }).find(
-      (candidate) => candidate.id === id
-    );
+    const fresh = collectTranslationUnits(unit.anchor, {
+      includeHidden: true,
+      ...collectOptions,
+    }).find((candidate) => candidate.id === id);
     if (!fresh) {
       hiddenUnits.delete(id);
       continue;
@@ -287,6 +309,7 @@ async function flushRevealedUnits() {
 }
 
 async function runTranslation({ sourceLang, targetLang, providerId, settings, ...rest } = {}) {
+  applyCollectionSettings(settings);
   translationOptions = {
     ...rest,
     ...(settings ? { settings } : {}),
@@ -338,6 +361,7 @@ browser.runtime.onMessage.addListener(async (msg) => {
   try {
     const response = await browser.runtime.sendMessage({ type: MSG.GET_SETTINGS });
     const settings = response?.settings;
+    applyCollectionSettings(settings);
     if (settings?.displayMode) {
       currentDisplayMode = settings.displayMode;
       unitStore.setMode(currentDisplayMode);

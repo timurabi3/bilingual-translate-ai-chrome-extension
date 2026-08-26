@@ -16,6 +16,12 @@ export const DEFAULT_SETTINGS = {
   targetLang: "de",
   displayMode: "translation", // "bilingual" | "original" | "translation"
   autoTranslateDomains: [],
+  // Text that lives in attributes rather than in the document body: image alt
+  // text, tooltips, and search-box placeholders are read by people and screen
+  // readers alike, and stay Chinese unless translated explicitly.
+  translateAttributes: ["alt", "title", "aria-label", "placeholder"],
+  // Labels inside <text>/<tspan>. SVG paths remain graphics, never DOM text.
+  translateSvgText: true,
 };
 
 const KEY = "settings";

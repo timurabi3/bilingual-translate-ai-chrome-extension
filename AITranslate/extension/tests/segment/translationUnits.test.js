@@ -38,3 +38,41 @@ describe("collectTranslationUnits", () => {
     expect(collectTranslationUnits(document.body).map((unit) => unit.text)).toEqual(["标签"]);
   });
 });
+
+it("collects enabled semantic attributes and SVG text", () => {
+  document.body.innerHTML = `
+    <img alt="立即领取" title="优惠商品">
+    <input placeholder="搜索商品" aria-label="搜索">
+    <svg><text x="1" y="2">领券中心</text><path d="M0 0L1 1"></path></svg>`;
+  const units = collectTranslationUnits(document.body, {
+    attributes: ["alt", "title", "placeholder", "aria-label"],
+    svgText: true,
+  });
+  expect(units.map((unit) => [unit.kind, unit.attribute, unit.text])).toEqual(
+    expect.arrayContaining([
+      ["attribute", "alt", "立即领取"],
+      ["attribute", "title", "优惠商品"],
+      ["attribute", "placeholder", "搜索商品"],
+      ["attribute", "aria-label", "搜索"],
+      ["svg-text", undefined, "领券中心"],
+    ])
+  );
+});
+
+it("collects no attribute units when none are enabled", () => {
+  document.body.innerHTML = `<img alt="立即领取">`;
+  const units = collectTranslationUnits(document.body, { attributes: [] });
+  expect(units.filter((unit) => unit.kind === "attribute")).toEqual([]);
+});
+
+it("never treats an SVG path as translatable text", () => {
+  document.body.innerHTML = `<svg><path d="M0 0L1 1"></path></svg>`;
+  const units = collectTranslationUnits(document.body, { svgText: true });
+  expect(units).toEqual([]);
+});
+
+it("skips attributes on our own injected UI", () => {
+  document.body.innerHTML = `<div data-xlate-ui="coverage" title="不要翻译我"></div>`;
+  const units = collectTranslationUnits(document.body, { attributes: ["title"] });
+  expect(units).toEqual([]);
+});

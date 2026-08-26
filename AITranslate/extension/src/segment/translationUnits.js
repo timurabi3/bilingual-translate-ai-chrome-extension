@@ -44,8 +44,8 @@ function belongsToSvgText(node) {
   return false;
 }
 
-function skippedByAncestor(node, root, ignoreVisibility) {
-  const svgText = belongsToSvgText(node);
+function skippedByAncestor(node, root, ignoreVisibility, allowSvgText = true) {
+  const svgText = allowSvgText && belongsToSvgText(node);
   for (let element = node.parentElement; element; element = parentElementAcrossShadowBoundary(element)) {
     // SVG stays a semantic exclusion for the legacy segmenter and for paths,
     // but visible text/tspan labels are an intentional future translation unit.
@@ -56,7 +56,10 @@ function skippedByAncestor(node, root, ignoreVisibility) {
   return false;
 }
 
-export function collectTranslationUnits(root, { includeHidden = false } = {}) {
+export function collectTranslationUnits(
+  root,
+  { includeHidden = false, attributes = [], svgText = true } = {}
+) {
   const document = root?.nodeType === 9 ? root : root?.ownerDocument;
   if (!document || !root) return [];
 
@@ -70,7 +73,7 @@ export function collectTranslationUnits(root, { includeHidden = false } = {}) {
     const raw = node.nodeValue || "";
     const text = raw.replace(/\s+/g, " ").trim();
     const anchor = node.parentElement;
-    if (!anchor || skippedByAncestor(node, root, includeHidden)) continue;
+    if (!anchor || skippedByAncestor(node, root, includeHidden, svgText)) continue;
     if (!text || text.length > MAX_LENGTH || isPriceOrSymbolOnly(text)) continue;
 
     const isVisible = visible(anchor);
@@ -78,7 +81,7 @@ export function collectTranslationUnits(root, { includeHidden = false } = {}) {
     const nodeRoot = anchor.getRootNode?.();
     units.push({
       id: idFor(node),
-      kind: "dom-text",
+      kind: svgText && belongsToSvgText(node) ? "svg-text" : "dom-text",
       node,
       anchor,
       text,
@@ -87,5 +90,43 @@ export function collectTranslationUnits(root, { includeHidden = false } = {}) {
     });
   }
 
+  if (attributes.length) collectAttributeUnits(root, units, { includeHidden, attributes });
   return units;
+}
+
+// Attribute text is invisible to a TreeWalker, so it needs its own pass.
+// shouldSkip() cannot be reused here: it rejects INPUT/TEXTAREA/SELECT
+// outright, and a search box's placeholder is exactly the text worth having.
+function skippedAttributeHost(element) {
+  const tagName = element.tagName?.toUpperCase();
+  if (tagName === "SCRIPT" || tagName === "STYLE" || tagName === "NOSCRIPT") return true;
+  // Never re-read our own injected UI.
+  return element.hasAttribute("data-xlate") || element.hasAttribute("data-xlate-ui");
+}
+
+function collectAttributeUnits(root, units, { includeHidden, attributes }) {
+  if (!root.querySelectorAll) return;
+  const elements = root.nodeType === 1 ? [root, ...root.querySelectorAll("*")] : [...root.querySelectorAll("*")];
+  for (const element of elements) {
+    if (element.nodeType !== 1 || skippedAttributeHost(element)) continue;
+    const isVisible = visible(element);
+    if (!includeHidden && !isVisible) continue;
+    for (const attribute of attributes) {
+      const raw = element.getAttribute?.(attribute);
+      if (!raw) continue;
+      const text = raw.replace(/\s+/g, " ").trim();
+      if (!text || text.length > MAX_LENGTH || isPriceOrSymbolOnly(text)) continue;
+      units.push({
+        id: `attr-${idFor(element)}-${attribute}`,
+        kind: "attribute",
+        element,
+        // anchor keeps scheduling/priority uniform with text units.
+        anchor: element,
+        attribute,
+        text,
+        visible: isVisible,
+        source: "light-dom",
+      });
+    }
+  }
 }

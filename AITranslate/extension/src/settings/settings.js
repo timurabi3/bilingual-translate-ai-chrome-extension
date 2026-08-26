@@ -252,6 +252,48 @@ function renderList() {
     };
     autoUl.appendChild(el("li", {}, text("span", d, { className: "name" }), btn));
   }
+
+  renderCoverageOptions();
+}
+
+// Text that is not in the document body: attribute text and SVG labels. Each is
+// opt-out because a page can carry hundreds of them and every one costs a
+// translation request.
+const ATTRIBUTE_OPTIONS = [
+  ["alt", "Image alt text"],
+  ["title", "Tooltips (title)"],
+  ["aria-label", "Accessibility labels (aria-label)"],
+  ["placeholder", "Input placeholders"],
+];
+
+function renderCoverageOptions() {
+  const host = document.getElementById("coverage-list");
+  if (!host) return;
+  clear(host);
+
+  const enabled = Array.isArray(settings.translateAttributes) ? settings.translateAttributes : [];
+  for (const [attribute, label] of ATTRIBUTE_OPTIONS) {
+    const box = el("input", { type: "checkbox" });
+    box.checked = enabled.includes(attribute);
+    box.onchange = async () => {
+      const current = Array.isArray(settings.translateAttributes) ? settings.translateAttributes : [];
+      settings.translateAttributes = box.checked
+        ? [...new Set([...current, attribute])]
+        : current.filter((item) => item !== attribute);
+      await persist();
+    };
+    host.appendChild(el("li", {}, el("label", {}, box, text("span", label, { className: "name" }))));
+  }
+
+  const svgBox = el("input", { type: "checkbox" });
+  svgBox.checked = settings.translateSvgText !== false;
+  svgBox.onchange = async () => {
+    settings.translateSvgText = svgBox.checked;
+    await persist();
+  };
+  host.appendChild(
+    el("li", {}, el("label", {}, svgBox, text("span", "SVG text labels", { className: "name" })))
+  );
 }
 
 function renderDetail() {
