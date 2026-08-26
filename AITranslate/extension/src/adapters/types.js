@@ -3,6 +3,10 @@
  * @property {string} apiUrl
  * @property {string} apiKey
  * @property {string} model
+ * @property {string} [variant]
+ * @property {boolean} [requiresKey]
+ * @property {boolean} [omitTemperature]
+ * @property {Record<string, unknown>} [requestExtras]
  */
 
 /**

@@ -28,6 +28,17 @@ const MODEL_SUGGESTIONS = {
     "gpt-4.1-mini",
     "gpt-4.1",
     "gpt-5-mini",
+    "kimi-k3",
+    "kimi-k2.7-code",
+    "kimi-k2.7-code-highspeed",
+    "kimi-k2.6",
+    "MiniMax-M3",
+    "MiniMax-M2.7",
+    "MiniMax-M2.7-highspeed",
+    "glm-5.1",
+    "glm-5-turbo",
+    "glm-5",
+    "glm-4.7-flashx",
     "deepseek-chat",
     "deepseek-reasoner",
     "llama-3.3-70b-versatile",
@@ -168,7 +179,7 @@ function renderList() {
   for (const preset of PRESETS) {
     const btn = text("button", `+ ${preset.name}`);
     btn.onclick = async () => {
-      const clone = { ...preset, id: uid(), enabled: true };
+      const clone = { ...preset, id: uid(), presetId: preset.id, enabled: true };
       settings.providers.push(clone);
       selectedId = clone.id;
       await persist();
@@ -324,6 +335,7 @@ document.getElementById("add-custom").onclick = async () => {
     apiUrl: ADAPTER_TEMPLATES["openai-compat"].apiUrl,
     apiKey: "",
     model: ADAPTER_TEMPLATES["openai-compat"].model,
+    requiresKey: false,
     enabled: true,
   };
   settings.providers.push(custom);

@@ -35,4 +35,16 @@ describe("presets", () => {
     expect(ids).toContain("deepl");
     expect(ids).toContain("anthropic");
   });
+
+  it("includes every missing OpenAI-compatible family from project 44", () => {
+    const byId = Object.fromEntries(PRESETS.map((preset) => [preset.id, preset]));
+    expect(Object.keys(byId)).toEqual(expect.arrayContaining([
+      "openrouter", "openai", "anthropic", "kimi", "minimax", "glm",
+      "deepseek", "custom-openai",
+    ]));
+    expect(byId.kimi.omitTemperature).toBe(true);
+    expect(byId.minimax.requestExtras).toEqual({ thinking: { type: "disabled" } });
+    expect(byId.glm.requestExtras).toEqual({ thinking: { type: "disabled" } });
+    expect(byId["custom-openai"].requiresKey).toBe(false);
+  });
 });

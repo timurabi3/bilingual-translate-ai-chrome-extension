@@ -40,6 +40,22 @@ describe("dispatcher", () => {
       .rejects.toThrow(/key/i);
   });
 
+  it("allows an explicitly keyless local OpenAI-compatible provider", async () => {
+    const localSettings = {
+      ...settings,
+      providers: [{
+        id: "local", name: "Local", adapter: "openai-compat", apiKey: "",
+        apiUrl: "http://localhost:11434/v1/chat/completions", model: "llama3.1",
+        requiresKey: false, enabled: true,
+      }],
+      defaultProviderId: "local",
+    };
+    const adapter = { translate: vi.fn(async (blocks) => blocks.map(() => "ok")) };
+    const dispatcher = createDispatcher({ getAdapter: () => adapter, getSettings: async () => localSettings });
+    await expect(dispatcher.translateBlocks({ blocks: ["x"], sourceLang: "en", targetLang: "de" }))
+      .resolves.toEqual(["ok"]);
+  });
+
   it("defaults target/source language from settings when omitted", async () => {
     const fakeAdapter = { translate: vi.fn(async (blocks) => blocks.map((b) => b + "_x")) };
     const d = createDispatcher({ getAdapter: () => fakeAdapter, getSettings: async () => settings });

@@ -1,11 +1,17 @@
-// Adapters that require an API key (keyless does not).
 import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
 
-const KEY_REQUIRED = new Set(["openai-compat", "anthropic", "classic-mt"]);
+// Older saved provider entries do not contain requiresKey, so keep their
+// established adapter-based behavior until a user changes or recreates them.
+const LEGACY_KEY_REQUIRED = new Set(["openai-compat", "anthropic", "classic-mt", "gemini"]);
 
 // Long pages translate in batches; without a cap the in-memory cache would
 // grow forever on endless-scroll sites.
 const CACHE_MAX = 1000;
+
+function providerRequiresKey(provider) {
+  if (typeof provider.requiresKey === "boolean") return provider.requiresKey;
+  return LEGACY_KEY_REQUIRED.has(provider.adapter);
+}
 
 function cacheSet(map, key, value) {
   map.set(key, value);
@@ -19,14 +25,14 @@ function cacheSet(map, key, value) {
 export function createDispatcher({ getAdapter, getSettings }) {
   const cache = new Map(); // key: `${providerId}|${sourceLang}|${targetLang}|${text}` -> translated
 
-  function resolveProvider(settings, providerId) {
+  function resolveProvider(settings, providerId, { skipKeyCheck = false } = {}) {
     const id = providerId || settings.defaultProviderId;
-    const p = settings.providers.find((x) => x.id === id) || settings.providers[0];
-    if (!p) throw new Error("No translation provider configured.");
-    if (KEY_REQUIRED.has(p.adapter) && !p.apiKey) {
-      throw new Error(`API key missing for provider "${p.name}". Set it in Settings.`);
+    const provider = settings.providers.find((item) => item.id === id) || settings.providers[0];
+    if (!provider) throw new Error("No translation provider configured.");
+    if (!skipKeyCheck && providerRequiresKey(provider) && !provider.apiKey) {
+      throw new Error(`API key missing for provider "${provider.name}". Set it in Settings.`);
     }
-    return p;
+    return provider;
   }
 
   async function translateBlocks({ blocks, sourceLang, targetLang, providerId }) {

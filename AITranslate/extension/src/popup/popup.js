@@ -2,6 +2,7 @@ import { LANGS } from "../common/langs.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
 import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
+import { PRESETS } from "../presets.js";
 import { deferTask, loadPopupContext } from "./popupInit.js";
 
 function fillLangs(sel, excludeAuto) {
@@ -152,6 +153,16 @@ async function init() {
     o.textContent = p.name;
     provSel.appendChild(o);
   }
+  const configuredPresetIds = new Set(s.providers.map((provider) => provider.presetId || provider.id));
+  const configureGroup = document.createElement("optgroup");
+  configureGroup.label = "Configure in Settings";
+  for (const preset of PRESETS.filter((item) => !configuredPresetIds.has(item.id))) {
+    const option = document.createElement("option");
+    option.disabled = true;
+    option.textContent = `${preset.name} — add in Settings`;
+    configureGroup.appendChild(option);
+  }
+  if (configureGroup.children.length) provSel.appendChild(configureGroup);
   provSel.value = s.defaultProviderId;
 
   // Reflect the saved display mode in the segmented control. Falls back to
