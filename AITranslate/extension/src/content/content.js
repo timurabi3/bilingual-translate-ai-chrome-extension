@@ -2,6 +2,7 @@ import { collectTranslationUnits } from "../segment/translationUnits.js";
 import { removeAllTranslations } from "./inject.js";
 import { createCoverageStore } from "./coverageStore.js";
 import { createTranslationScheduler } from "./scheduler.js";
+import { createTranslationRunController } from "./translationRunController.js";
 import { createUnitStore } from "./unitStore.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
@@ -14,7 +15,6 @@ const knownUnits = new Map();
 
 let translationOptions = { sourceLang: "auto", targetLang: undefined };
 let currentDisplayMode = "translation";
-let activeTranslation = null;
 let observer = null;
 
 function viewportDistance(anchor) {
@@ -30,6 +30,7 @@ async function translate(units) {
       units: units.map(({ id, text }) => ({ id, text })),
       sourceLang: translationOptions.sourceLang,
       targetLang: translationOptions.targetLang,
+      providerId: translationOptions.providerId,
     },
   });
   if (!response?.ok) throw new Error(response?.error || "translation worker unavailable");
@@ -46,6 +47,11 @@ const scheduler = createTranslationScheduler({
   inject,
   coverage: coverageStore,
   batchSize: BATCH,
+});
+
+const translationRuns = createTranslationRunController({
+  run: runTranslation,
+  invalidate: clearUnitTranslations,
 });
 
 function enqueueUnits(root) {
@@ -76,6 +82,9 @@ function observeMutations() {
     }
     clearTimeout(timer);
     timer = setTimeout(async () => {
+      // A newer trigger will collect the whole document with its new options.
+      // Do not enqueue roots under the settings of the invalidated run.
+      if (translationRuns.restartPending()) return;
       const roots = pendingRoots;
       pendingRoots = [];
       for (const root of roots) {
@@ -87,18 +96,23 @@ function observeMutations() {
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
-async function translatePage({ sourceLang, targetLang } = {}) {
-  if (activeTranslation) return activeTranslation;
+async function runTranslation({ sourceLang, targetLang, providerId, settings, ...rest } = {}) {
+  translationOptions = {
+    ...rest,
+    ...(settings ? { settings } : {}),
+    sourceLang: resolveSourceLang(sourceLang),
+    targetLang,
+    providerId,
+  };
+  clearUnitTranslations();
+  coverageStore.reset();
+  enqueueUnits(document.body);
+  await scheduler.flush();
+  observeMutations();
+}
 
-  activeTranslation = (async () => {
-    translationOptions = { sourceLang: resolveSourceLang(sourceLang), targetLang };
-    clearUnitTranslations();
-    coverageStore.reset();
-    enqueueUnits(document.body);
-    await scheduler.flush();
-    observeMutations();
-  })().finally(() => { activeTranslation = null; });
-  return activeTranslation;
+function translatePage(options = {}) {
+  return translationRuns.request(options);
 }
 
 browser.runtime.onMessage.addListener(async (msg) => {

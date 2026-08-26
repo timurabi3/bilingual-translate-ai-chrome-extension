@@ -10,9 +10,12 @@ export function createTranslationScheduler({ translate, inject, coverage, batchS
 
   function enqueue(unit) {
     const pendingUnit = pending.get(unit.id);
-    const activeText = inFlight.get(unit.id);
+    const active = inFlight.get(unit.id);
     coverage?.discover(unit.id, unit.text);
-    if (pendingUnit?.text === unit.text || activeText === unit.text) return;
+    // A clear() advances the generation. A same-id/same-text enqueue after it
+    // must schedule a replacement request even while the invalidated request
+    // is still settling.
+    if (pendingUnit?.text === unit.text || (active?.generation === generation && active.text === unit.text)) return;
     pending.set(unit.id, unit);
     coverage?.queued(unit.id);
   }
@@ -24,7 +27,7 @@ export function createTranslationScheduler({ translate, inject, coverage, batchS
         .slice(0, batchSize);
       batch.forEach((unit) => {
         pending.delete(unit.id);
-        inFlight.set(unit.id, unit.text);
+        inFlight.set(unit.id, { text: unit.text, generation });
       });
       const batchGeneration = generation;
 
@@ -33,12 +36,14 @@ export function createTranslationScheduler({ translate, inject, coverage, batchS
         results = await translate(batch);
       } catch (error) {
         batch.forEach((unit) => {
-          if (generation === batchGeneration && inFlight.get(unit.id) === unit.text) {
+          const active = inFlight.get(unit.id);
+          if (generation === batchGeneration && active?.text === unit.text && active.generation === batchGeneration) {
             coverage?.failed(unit.id, error?.message || error);
           }
         });
         batch.forEach((unit) => {
-          if (inFlight.get(unit.id) === unit.text) inFlight.delete(unit.id);
+          const active = inFlight.get(unit.id);
+          if (active?.text === unit.text && active.generation === batchGeneration) inFlight.delete(unit.id);
         });
         continue;
       }
@@ -46,13 +51,23 @@ export function createTranslationScheduler({ translate, inject, coverage, batchS
       const byId = new Map((Array.isArray(results) ? results : []).map((result) => [result.id, result]));
       for (const unit of batch) {
         const result = byId.get(unit.id);
-        const current = generation === batchGeneration && inFlight.get(unit.id) === unit.text;
-        if (!current) continue;
+        const active = inFlight.get(unit.id);
+        const current = generation === batchGeneration
+          && active?.text === unit.text
+          && active.generation === batchGeneration;
+        if (!current) {
+          if (active?.text === unit.text && active.generation === batchGeneration) inFlight.delete(unit.id);
+          continue;
+        }
         inFlight.delete(unit.id);
         // A newer source value is waiting; its result must win.
         if (pending.has(unit.id)) continue;
         if (!result?.ok) {
           coverage?.failed(unit.id, result?.error || "missing translation result");
+          continue;
+        }
+        if (typeof result.text !== "string" || !result.text.trim()) {
+          coverage?.failed(unit.id, "invalid translation result");
           continue;
         }
         coverage?.translated(unit.id, result.providerId);

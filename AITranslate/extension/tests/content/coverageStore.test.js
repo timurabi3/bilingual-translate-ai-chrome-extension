@@ -24,12 +24,17 @@ describe("coverage store", () => {
 
   it("bounds and redacts history previews", () => {
     const store = createCoverageStore({ historyLimit: 1 });
-    store.failed("u1", "x".repeat(500));
+    const secret = "sk-test-secret";
+    store.failed("u1", `request rejected: apiKey=${secret}`);
     store.failed("u2", "second");
     const { recent } = store.snapshot();
 
     expect(recent).toHaveLength(1);
     expect(recent[0].unitId).toBe("u2");
-    expect(JSON.stringify(recent)).not.toContain("apiKey");
+    const firstFailure = createCoverageStore();
+    firstFailure.failed("u1", `request rejected: apiKey=${secret}`);
+    const serialized = JSON.stringify(firstFailure.snapshot());
+    expect(serialized).not.toContain(secret);
+    expect(serialized).toContain("[redacted]");
   });
 });

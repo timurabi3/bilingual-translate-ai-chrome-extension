@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { createTranslationScheduler } from "../../src/content/scheduler.js";
+import { createCoverageStore } from "../../src/content/coverageStore.js";
 
 describe("translation scheduler", () => {
   it("translates visible units before background units and injects successes", async () => {
@@ -66,5 +67,47 @@ describe("translation scheduler", () => {
     await flush;
 
     expect(inject).not.toHaveBeenCalled();
+  });
+
+  it("re-enqueues the same unit after clear and ignores the stale result", async () => {
+    const deferred = [];
+    const translate = vi.fn(() => new Promise((resolve) => deferred.push(resolve)));
+    const inject = vi.fn();
+    const scheduler = createTranslationScheduler({ translate, inject });
+
+    scheduler.enqueue({ id: "u1", text: "same", visible: true, priority: 0 });
+    const flush = scheduler.flush();
+    scheduler.clear();
+    scheduler.enqueue({ id: "u1", text: "same", visible: true, priority: 0 });
+    deferred[0]([{ id: "u1", ok: true, text: "stale", providerId: "keyless" }]);
+
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2));
+    deferred[1]([{ id: "u1", ok: true, text: "fresh", providerId: "keyless" }]);
+    await flush;
+
+    expect(inject).toHaveBeenCalledTimes(1);
+    expect(inject).toHaveBeenCalledWith(expect.objectContaining({ id: "u1" }), "fresh");
+  });
+
+  it("records missing and malformed successful results as retryable failures", async () => {
+    const coverage = createCoverageStore();
+    const inject = vi.fn();
+    const scheduler = createTranslationScheduler({
+      translate: vi.fn(async () => [
+        { id: "empty", ok: true, text: "   ", providerId: "keyless" },
+        { id: "wrong", ok: true, text: 4, providerId: "keyless" },
+      ]),
+      inject,
+      coverage,
+    });
+
+    scheduler.enqueue({ id: "missing", text: "a", visible: true, priority: 0 });
+    scheduler.enqueue({ id: "empty", text: "b", visible: true, priority: 1 });
+    scheduler.enqueue({ id: "wrong", text: "c", visible: true, priority: 2 });
+    await scheduler.flush();
+
+    expect(inject).not.toHaveBeenCalled();
+    expect(coverage.retryable().map((unit) => unit.id).sort()).toEqual(["empty", "missing", "wrong"]);
+    expect(coverage.snapshot()).toMatchObject({ translated: 0, injected: 0, failed: 3 });
   });
 });
