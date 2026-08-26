@@ -3,6 +3,7 @@ import { removeAllTranslations } from "./inject.js";
 import { createCoverageStore } from "./coverageStore.js";
 import { createTranslationScheduler } from "./scheduler.js";
 import { createTranslationRunController } from "./translationRunController.js";
+import { createMutationWorkQueue } from "./mutationWorkQueue.js";
 import { createUnitStore } from "./unitStore.js";
 import { MSG } from "../common/messages.js";
 import { domainMatches } from "../common/domains.js";
@@ -16,6 +17,7 @@ const knownUnits = new Map();
 let translationOptions = { sourceLang: "auto", targetLang: undefined };
 let currentDisplayMode = "translation";
 let observer = null;
+let mutationWork;
 
 function viewportDistance(anchor) {
   const rect = anchor.getBoundingClientRect();
@@ -54,6 +56,11 @@ const translationRuns = createTranslationRunController({
   invalidate: clearUnitTranslations,
 });
 
+mutationWork = createMutationWorkQueue({
+  currentRevision: () => translationRuns.revision(),
+  process: processMutationRoots,
+});
+
 function enqueueUnits(root) {
   for (const unit of collectTranslationUnits(root)) {
     const scheduled = { ...unit, priority: viewportDistance(unit.anchor) };
@@ -63,6 +70,7 @@ function enqueueUnits(root) {
 }
 
 function clearUnitTranslations() {
+  mutationWork?.clear();
   scheduler.clear();
   knownUnits.clear();
   for (const record of unitStore.values()) unitStore.remove(record.id);
@@ -72,28 +80,26 @@ function clearUnitTranslations() {
 
 function observeMutations() {
   if (observer) return;
-  let pendingRoots = [];
-  let timer = null;
   observer = new MutationObserver((mutations) => {
+    const roots = [];
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
-        if (node.nodeType === 1 && !node.hasAttribute("data-xlate")) pendingRoots.push(node);
+        if (node.nodeType === 1 && !node.hasAttribute("data-xlate")) roots.push(node);
       }
     }
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      // A newer trigger will collect the whole document with its new options.
-      // Do not enqueue roots under the settings of the invalidated run.
-      if (translationRuns.restartPending()) return;
-      const roots = pendingRoots;
-      pendingRoots = [];
-      for (const root of roots) {
-        if (root.isConnected) enqueueUnits(root);
-      }
-      await scheduler.flush();
-    }, 400);
+    if (roots.length) mutationWork.enqueue(roots);
   });
   observer.observe(document.body, { childList: true, subtree: true });
+}
+
+async function processMutationRoots(roots) {
+  // The replacement run re-collects the document. Drop roots observed while
+  // its predecessor is settling instead of translating them under old options.
+  if (translationRuns.restartPending()) return;
+  for (const root of roots) {
+    if (root.isConnected) enqueueUnits(root);
+  }
+  await scheduler.flush();
 }
 
 async function runTranslation({ sourceLang, targetLang, providerId, settings, ...rest } = {}) {

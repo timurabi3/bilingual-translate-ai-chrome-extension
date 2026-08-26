@@ -46,5 +46,8 @@ export function createTranslationRunController({ run, invalidate }) {
     restartPending() {
       return runningRevision != null && runningRevision !== revision;
     },
+    revision() {
+      return revision;
+    },
   };
 }
