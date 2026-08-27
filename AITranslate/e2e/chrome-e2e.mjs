@@ -27,6 +27,7 @@ const TEST_PAGE = `<!doctype html>
   <p id="p2">玛丽亚广场坐落着著名的新市政厅。</p><p id="p3">博物馆和公园欢迎游客。</p>
   <ul><li>宝马博物馆</li><li>德意志博物馆</li><li>英国花园</li></ul>
   <a id="clickable" href="#clicked"><span>立即</span><b>购买</b></a>
+  <a id="open-next" href="/next" target="_blank">Open next page</a>
   <div id="reveal" title="稍后标题">稍后显示</div><p id="character-data">初始文本</p><div id="lazy-target"></div>
   <iframe id="frame" srcdoc="<!doctype html><html lang='zh-CN'><body><button title='框架标题'>框架按钮</button></body></html>"></iframe>
   <div id="shadow-host"></div><div id="closed-shadow-host"></div><input id="search" placeholder="搜索商品" aria-label="搜索输入">
@@ -65,6 +66,9 @@ const TEST_PAGE = `<!doctype html>
   </script>
 </body></html>`;
 
+const NEXT_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Next page</title></head>
+<body><h1 id="next-heading">下一页内容</h1><p id="next-copy">这个新窗口也应该自动翻译。</p></body></html>`;
+
 const server = http.createServer((req, res) => {
   if (req.url === "/v1/chat/completions" && req.method === "POST") {
     const chunks = [];
@@ -85,6 +89,9 @@ const server = http.createServer((req, res) => {
       } catch (error) { res.writeHead(400); res.end(String(error?.message || error)); }
     });
     return;
+  }
+  if (req.url === "/next") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(NEXT_PAGE); return;
   }
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(TEST_PAGE);
 });
@@ -385,17 +392,23 @@ try {
   log(`popup controls-ready main-profile startup (first popup load): ${Math.round(startupPopup.controlsReadyMs)} ms; capability probe: ${JSON.stringify(startupPopup.capability)}`);
   log(`popup controls-ready genuine warm reopen (same main context/profile): ${Math.round(warmPopup.controlsReadyMs)} ms; capability probe: ${JSON.stringify(warmPopup.capability)}`);
   const settings = await settingsChecks(context, extId); log(`provider presets: ${settings.presets.length}`);
-  await setSettings(worker, {
+  const e2eSettings = {
     settingsSchemaVersion: 2,
     providers: [{ id: "e2e-local", name: "E2E Local", adapter: "openai-compat", apiUrl: `${ORIGIN}/v1/chat/completions`, apiKey: "", model: "e2e", requiresKey: false, enabled: true }],
-    defaultProviderId: "e2e-local", fallbackProviderIds: [], sourceLang: "zh-CN", targetLang: "de", displayMode: "translation", autoTranslateDomains: [], translateAttributes: ["alt", "title", "aria-label", "placeholder"], translateSvgText: true,
-  });
+    defaultProviderId: "e2e-local", fallbackProviderIds: [], sourceLang: "zh-CN", targetLang: "de", displayMode: "bilingual", autoTranslateDomains: [], translateAttributes: ["alt", "title", "aria-label", "placeholder"], translateSvgText: true,
+  };
+  // Deliberately let this document bootstrap in bilingual mode, then make the
+  // explicit trigger override it. This reproduces the popup/content race that
+  // used to show bilingual output despite Translation being selected.
+  await setSettings(worker, e2eSettings);
   const page = await context.newPage(); await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" }); await page.waitForSelector("#frame");
+  await page.waitForTimeout(100);
+  await setSettings(worker, { ...e2eSettings, displayMode: "translation" });
   const fixtureTab = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url), `${ORIGIN}/`);
   assert.ok(fixtureTab?.id != null, "could not resolve fixture tab");
   let trigger;
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    trigger = await fanout(worker, fixtureTab.id, "TRIGGER_TRANSLATE", { sourceLang: "zh-CN", targetLang: "de" });
+    trigger = await fanout(worker, fixtureTab.id, "TRIGGER_TRANSLATE", { sourceLang: "zh-CN", targetLang: "de", displayMode: "translation" });
     if (trigger.ok) break;
     await sleep(500);
   }
@@ -430,8 +443,8 @@ try {
   replacement.attrs.forEach((value) => assert.ok(value?.startsWith("DE:"), `attribute not translated: ${value}`));
   for (const [name, value] of Object.entries({ svgText: replacement.svg, svgAria: replacement.svgAria, revealTitle: replacement.revealTitle, shadowText: replacement.shadowText, shadowAria: replacement.shadowAria })) assert.ok(value?.startsWith("DE:"), `${name} not translated: ${value}`);
   const domCoverage = await waitForCoverage(worker, fixtureTab.id, (coverage) => coverage.eligible > 0 && coverage.eligible === coverage.injected && coverage.queued === 0 && coverage.failed === 0 && coverage.unsupported > 0 && Number(coverage.byReason["closed-shadow-root"] || 0) > 0, "initial complete DOM and closed-shadow coverage");
-  assert.equal(domCoverage.eligible, 24, `fixture DOM coverage changed after initial translation: ${JSON.stringify(domCoverage)}`);
-  assert.equal(domCoverage.injected, 24, `fixture DOM injection changed after initial translation: ${JSON.stringify(domCoverage)}`);
+  assert.equal(domCoverage.eligible, 25, `fixture DOM coverage changed after initial translation: ${JSON.stringify(domCoverage)}`);
+  assert.equal(domCoverage.injected, 25, `fixture DOM injection changed after initial translation: ${JSON.stringify(domCoverage)}`);
   const expectedDomUnits = domCoverage.eligible;
   const structuralUnsupported = { count: domCoverage.unsupported, byReason: { ...domCoverage.byReason } };
   log("runtime DOM coverage:", JSON.stringify(domCoverage));
@@ -486,7 +499,23 @@ try {
   assert.equal(finalCoverage.queued, 0, `final runtime coverage still has queued units: ${JSON.stringify(finalCoverage)}`);
   assert.equal(finalCoverage.failed, 0, `final runtime coverage has failures: ${JSON.stringify(finalCoverage)}`);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "chrome-e2e.png"), fullPage: true });
-  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, startupPopup, warmPopup, replacement, coverage: finalCoverage }));
+  // A same-site link that opens a new tab is a fresh document and content
+  // script. The saved site rule must translate it without another popup click.
+  await setSettings(worker, { ...e2eSettings, displayMode: "translation", autoTranslateDomains: ["127.0.0.1"] });
+  const nextPagePromise = context.waitForEvent("page");
+  await page.click("#open-next");
+  const nextPage = await nextPagePromise;
+  await nextPage.waitForLoadState("domcontentloaded");
+  await nextPage.waitForFunction(() => document.querySelector("#next-heading")?.textContent.startsWith("DE:"));
+  const nextPageProof = await nextPage.evaluate(() => ({
+    url: location.href,
+    heading: document.querySelector("#next-heading")?.textContent,
+    copy: document.querySelector("#next-copy")?.textContent,
+    visibleHan: /\p{Script=Han}/u.test(document.body.innerText),
+  }));
+  assert.equal(nextPageProof.visibleHan, false, `new-tab translation fell back to bilingual/original: ${JSON.stringify(nextPageProof)}`);
+  await nextPage.close();
+  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, startupPopup, warmPopup, replacement, nextPageProof, coverage: finalCoverage }));
 } finally {
   await context?.close().catch(() => {}); if (serverStarted) await new Promise((resolve) => server.close(resolve));
   for (let run = 0; run < 3; run += 1) fs.rmSync(`${PROFILE_DIR}-cold-${run}`, { recursive: true, force: true });

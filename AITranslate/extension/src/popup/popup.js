@@ -1,6 +1,6 @@
 import { LANGS } from "../common/langs.js";
 import { MSG } from "../common/messages.js";
-import { domainMatches } from "../common/domains.js";
+import { siteDomain, siteMatches } from "../common/domains.js";
 import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
 import { PRESETS } from "../presets.js";
 import { deferTask, loadPopupContext } from "./popupInit.js";
@@ -232,10 +232,11 @@ async function init() {
   const autoBox = document.getElementById("auto-site");
   const autoRow = document.getElementById("auto-row");
   if (!host) autoRow.classList.add("disabled");
-  autoBox.checked = !!host && (s.autoTranslateDomains || []).some((d) => domainMatches(host, d));
+  autoBox.checked = !!host && (s.autoTranslateDomains || []).some((d) => siteMatches(host, d));
   autoBox.onchange = async () => {
-    const domains = (currentSettings.autoTranslateDomains || []).filter((d) => d !== host);
-    if (autoBox.checked) domains.push(host);
+    const site = siteDomain(host);
+    const domains = (currentSettings.autoTranslateDomains || []).filter((d) => !siteMatches(host, d));
+    if (autoBox.checked && site) domains.push(site);
     await persist({ autoTranslateDomains: domains });
   };
 
@@ -253,7 +254,11 @@ async function init() {
     try {
       await sendToActiveTab({
         type: MSG.TRIGGER_TRANSLATE,
-        payload: { sourceLang: sourceSel.value, targetLang: targetSel.value },
+        payload: {
+          sourceLang: sourceSel.value,
+          targetLang: targetSel.value,
+          displayMode: currentSettings.displayMode || "translation",
+        },
       });
       window.close();
     } catch {

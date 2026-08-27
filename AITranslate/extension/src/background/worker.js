@@ -148,9 +148,17 @@ if (browser.commands?.onCommand) {
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id == null) return;
-      // Empty payload: content script falls back to the saved languages. Fan out
-      // so the shortcut reaches iframe content too, not just the top document.
-      await sendToAllFrames(tab.id, { type: MSG.TRIGGER_TRANSLATE, payload: {} }, frameTransport);
+      const settings = await loadSettings();
+      // Carry the saved mode explicitly so a fresh document cannot render with
+      // a stale per-frame mode while its own settings bootstrap is still racing.
+      await sendToAllFrames(tab.id, {
+        type: MSG.TRIGGER_TRANSLATE,
+        payload: {
+          sourceLang: settings.sourceLang,
+          targetLang: settings.targetLang,
+          displayMode: settings.displayMode,
+        },
+      }, frameTransport);
     } catch {
       // No content script (chrome:// pages, Web Store, …) — nothing to do.
     }

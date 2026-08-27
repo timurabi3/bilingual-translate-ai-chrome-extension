@@ -10,7 +10,7 @@ import { createOcrOverlay } from "./ocrOverlay.js";
 import { createCoveragePanel } from "./coveragePanel.js";
 import { createUnitStore } from "./unitStore.js";
 import { MSG } from "../common/messages.js";
-import { domainMatches } from "../common/domains.js";
+import { siteMatches } from "../common/domains.js";
 import { resolveSourceLang } from "../common/langs.js";
 
 const BATCH = 20;
@@ -345,8 +345,15 @@ async function flushRevealedUnits() {
   if (revealed) await scheduler.flush();
 }
 
-async function runTranslation({ sourceLang, targetLang, providerId, settings, ...rest } = {}) {
+async function runTranslation({ sourceLang, targetLang, providerId, displayMode, settings, ...rest } = {}) {
   applyCollectionSettings(settings);
+  // The popup sends the mode with the translation request. Applying it before
+  // any unit is rendered prevents a newly loaded document from briefly or
+  // permanently using a stale bilingual mode while settings bootstrap races.
+  if (["bilingual", "original", "translation"].includes(displayMode)) {
+    currentDisplayMode = displayMode;
+    unitStore.setMode(currentDisplayMode);
+  }
   translationOptions = {
     ...rest,
     ...(settings ? { settings } : {}),
@@ -412,8 +419,12 @@ browser.runtime.onMessage.addListener(async (msg) => {
       currentDisplayMode = settings.displayMode;
       unitStore.setMode(currentDisplayMode);
     }
-    if (!settings?.autoTranslateDomains?.some((domain) => domainMatches(location.hostname, domain))) return;
-    await translatePage({ sourceLang: settings.sourceLang, targetLang: settings.targetLang });
+    if (!settings?.autoTranslateDomains?.some((domain) => siteMatches(location.hostname, domain))) return;
+    await translatePage({
+      sourceLang: settings.sourceLang,
+      targetLang: settings.targetLang,
+      displayMode: settings.displayMode,
+    });
   } catch {
     // Service worker may be restarting; the next load retries.
   }
