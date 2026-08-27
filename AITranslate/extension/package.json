@@ -1,6 +1,6 @@
 {
   "name": "bilingual-translate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "build": "npm run build:chrome && npm run build:safari",
     "build:chrome": "node build.js --target=chrome",
     "build:safari": "node build.js --target=safari",
-    "package": "npm run build:chrome && cd dist/chrome && zip -r ../bilingual-translate-1.0.0.zip . -x '.*'"
+    "package": "npm run build:chrome && cd dist/chrome && zip -r ../bilingual-translate-1.1.0.zip . -x '.*'"
   },
   "devDependencies": {
     "esbuild": "^0.28.0",

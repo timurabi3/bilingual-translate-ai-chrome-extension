@@ -15,12 +15,25 @@ below).** One codebase — the build injects a `browser → chrome` shim so both
 - Selection translate: select text → tooltip translation.
 - Always-translate-this-site and a rebindable `Alt+A` keyboard shortcut.
 - Three display modes: bilingual, original-only, translation-only.
+- Translation mode is the upgrade default for existing profiles; the one-time
+  settings migration preserves later mode choices.
+- A 194-language catalog is available in the UI, with actual language-pair
+  availability depending on the selected provider.
 - First-run onboarding: pick languages, download the on-device language pack, learn
   the three ways to translate.
 - Any provider via adapters: **on-device** (Chrome's built-in Translator API, the
   default), **keyless** (Google, fallback), **openai-compat** (OpenAI/DeepSeek/Groq/
-  OpenRouter/Ollama), **classic-mt** (DeepL/Google Cloud Translate), **anthropic**
-  (Claude).
+  OpenRouter/Ollama/Kimi/MiniMax/GLM), **Gemini**, **classic-mt** (DeepL/Google
+  Cloud Translate), **anthropic** (Claude), and a **custom OpenAI-compatible**
+  endpoint.
+- Dynamic content is covered across matching frames, existing and future open
+  shadow roots, enabled semantic attributes (`alt`, `title`, `aria-label`,
+  `placeholder`), and SVG text.
+- Chinese image and canvas text can be translated on demand by clicking the local
+  OCR control. The result opens in a popover; an overlay per image is optional,
+  and a compact history/failure panel exposes counts, retries, and reasons.
+- Closed shadow roots and low-confidence OCR are reported as unsupported rather
+  than presented as translated. OCR image bytes are neither logged nor persisted.
 - Add custom providers (URL + key + model).
 - Settings import/export as JSON (API keys optional) to move config between machines.
 - Localized UI: `en`, `de`, `es`, `fr`, `ja`, `zh_CN` (`_locales/`).
@@ -82,10 +95,10 @@ and drives an actual translation.
 
 ## Tests
 `npm test` runs the Vitest suite (adapters, segmentation, dispatch, injection,
-domains, icon alpha, DOM safety — 93 tests across 16 files). The pure logic is fully
-unit-tested without a browser; injection/observers and the end-to-end flow are
-verified against real Chrome via `e2e/chrome-e2e.mjs` and by loading `dist/safari/`
-in actual Safari.
+domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 221
+tests across 35 files). The pure logic is unit-tested without a browser;
+injection/observers and the end-to-end flow are verified against real Chrome via
+`e2e/chrome-e2e.mjs` and by loading `dist/safari/` in actual Safari.
 
 ## License
 MIT

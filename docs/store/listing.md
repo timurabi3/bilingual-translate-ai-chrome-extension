@@ -1,9 +1,10 @@
-# Chrome Web Store listing — Bilingual Translate v1.0.0
+# Chrome Web Store listing — Bilingual Translate v1.1.0
 
 Copy-paste-ready text for the Chrome Web Store developer dashboard. Every
 factual claim below (permissions, providers, default provider, features) was
-checked against the current source, not copied from the implementation plan
-unverified — see "Sources checked" at the bottom for the exact files.
+checked against the current source and release verification, not copied from an
+unverified implementation plan — see "Sources checked" at the bottom for the
+exact files.
 
 ---
 
@@ -66,9 +67,9 @@ working offline from then on. This is the default provider, not an
 opt-in extra.
 
 Want a different engine — for a language pair the on-device model
-doesn't cover, or for a particular model's translation quality? Bring
-your own API key for any of ten built-in provider presets, or add a
-fully custom endpoint of your own:
+doesn't cover, or for a particular model's translation quality? The UI offers
+a 194-language catalog with provider-specific availability. Bring your own API
+key for a built-in provider preset, or add a fully custom endpoint of your own:
 
   - On-device (Chrome, private) — the default, no key, no network
   - Google Translate (free, unofficial endpoint) — no key required
@@ -77,9 +78,14 @@ fully custom endpoint of your own:
   - Groq
   - OpenRouter
   - Ollama (local)
+  - Google Gemini
+  - Kimi (Moonshot)
+  - MiniMax
+  - Zhipu GLM (Z.ai)
   - DeepL
   - Google Cloud Translate
   - Anthropic (Claude)
+  - Custom (OpenAI-compatible)
 
 Every provider beyond the default is optional and configured by you —
 nothing is gated behind a subscription or upsell.
@@ -95,6 +101,16 @@ Other features:
   - Handles dynamic pages — content that loads later (infinite scroll,
     single-page apps) is detected and translated automatically as it
     appears
+  - Translation mode is the upgrade default for existing profiles; the one-time
+    migration preserves later display-mode choices
+  - Covers matching frames, open shadow roots, enabled semantic attributes
+    (`alt`, `title`, `aria-label`, `placeholder`), and SVG text
+  - Click-to-translate Chinese text in images and canvases with locally bundled
+    OCR; the result is shown in a popover, with an optional per-image overlay
+  - Compact history/failure panel with counts, retry controls, and explicit
+    reasons for unsupported content
+  - Closed shadow roots and low-confidence OCR are reported as unsupported rather
+    than claimed translated; OCR image bytes are not logged or persisted
   - Import and export your provider configuration, optionally including
     API keys, to move settings between machines or back them up
   - Free and open source, MIT licensed — the code is auditable and
@@ -202,11 +218,16 @@ downloaded, or evaluated at runtime.
 *Sources checked while writing this listing: `AITranslate/extension/manifest.json`
 (permissions array, host_permissions, version); `AITranslate/extension/src/offscreen/offscreen.js`
 (technical reason the offscreen document exists); `AITranslate/extension/src/presets.js`
-(provider list, names, order, count); `AITranslate/extension/src/background/storage.js`
-(confirms `defaultProviderId: "on-device"`); `AITranslate/extension/src/content/content.js`
-and `src/content/selection.js` (selection tooltip, MutationObserver-based dynamic-content
-handling); `AITranslate/extension/_locales/en/messages.json` and `_locales/*` (name,
-manifest description, bundled locales); `AITranslate/extension/package.json` (version);
-`LICENSE` (MIT); `docs/PRIVACY.md` (cross-checked for consistency — same permission set,
-same provider-by-provider data flow); `git remote -v` (repo origin, for the Pages URL
-pattern note above).*
+(provider list, names, order, count); `AITranslate/extension/src/common/languageCatalog.generated.js`
+(194-language catalog source); `AITranslate/extension/src/background/storage.js`
+(confirms `defaultProviderId: "on-device"` and translation-mode migration);
+`AITranslate/extension/src/content/content.js`, `src/content/selection.js`,
+`src/content/graphicsController.js`, `src/content/ocrOverlay.js`, and
+`src/content/coveragePanel.js` (selection tooltip, dynamic/structural coverage,
+on-demand OCR controls, optional overlay, and compact failure/history panel);
+`AITranslate/extension/src/ocr/tesseractEngine.js` (local OCR assets, Chinese/English
+language data, and confidence floor); `AITranslate/extension/_locales/en/messages.json`
+and `_locales/*` (name, manifest description, bundled locales);
+`AITranslate/extension/package.json` (version); `LICENSE` (MIT); `docs/PRIVACY.md`
+(cross-checked for consistency — same permission set, same provider-by-provider data
+flow); `git remote -v` (repo origin, for the Pages URL pattern note above).*
