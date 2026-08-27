@@ -11,7 +11,9 @@ Safari (native app shell; full packaging is a later phase — see the Safari run
 below).** One codebase — the build injects a `browser → chrome` shim so both work.
 
 ## Features
-- Bilingual inline translation: translated text under each paragraph, original kept.
+- Inline translation preserves the page's DOM elements and click behavior. In the
+  default Translation mode, the translated text is shown in place and the source
+  text is hidden; Original-only restores the source, while Bilingual shows both.
 - Selection translate: select text → tooltip translation.
 - Always-translate-this-site and a rebindable `Alt+A` keyboard shortcut.
 - Three display modes: bilingual, original-only, translation-only.
@@ -21,19 +23,21 @@ below).** One codebase — the build injects a `browser → chrome` shim so both
   availability depending on the selected provider.
 - First-run onboarding: pick languages, download the on-device language pack, learn
   the three ways to translate.
-- Any provider via adapters: **on-device** (Chrome's built-in Translator API, the
-  default), **keyless** (Google, fallback), **openai-compat** (OpenAI/DeepSeek/Groq/
-  OpenRouter/Ollama/Kimi/MiniMax/GLM), **Gemini**, **classic-mt** (DeepL/Google
-  Cloud Translate), **anthropic** (Claude), and a **custom OpenAI-compatible**
-  endpoint.
+- Fifteen built-in provider presets: **on-device** (Chrome's built-in Translator
+  API, the default), **keyless** (Google, fallback), **OpenAI**, **DeepSeek**,
+  **Groq**, **OpenRouter**, **Ollama**, **DeepL**, **Google Cloud Translate**,
+  **Anthropic (Claude)**, **Google Gemini**, **Kimi (Moonshot)**, **MiniMax**,
+  **Zhipu GLM (Z.ai)**, and **Custom (OpenAI-compatible)**.
 - Dynamic content is covered across matching frames, existing and future open
   shadow roots, enabled semantic attributes (`alt`, `title`, `aria-label`,
   `placeholder`), and SVG text.
 - Chinese image and canvas text can be translated on demand by clicking the local
   OCR control. The result opens in a popover; an overlay per image is optional,
   and a compact history/failure panel exposes counts, retries, and reasons.
-- Closed shadow roots and low-confidence OCR are reported as unsupported rather
-  than presented as translated. OCR image bytes are neither logged nor persisted.
+- Closed shadow roots and inaccessible frame/canvas surfaces are reported as
+  explicit unsupported cases. Low-confidence OCR is filtered out and reported as
+  retryable `no readable text found`/OCR failure rather than as structural
+  unsupported coverage. OCR image bytes are neither logged nor persisted.
 - Add custom providers (URL + key + model).
 - Settings import/export as JSON (API keys optional) to move config between machines.
 - Localized UI: `en`, `de`, `es`, `fr`, `ja`, `zh_CN` (`_locales/`).
@@ -98,7 +102,9 @@ and drives an actual translation.
 domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 221
 tests across 35 files). The pure logic is unit-tested without a browser;
 injection/observers and the end-to-end flow are verified against real Chrome via
-`e2e/chrome-e2e.mjs` and by loading `dist/safari/` in actual Safari.
+`e2e/chrome-e2e.mjs`. The Safari bundle build is verified with
+`npm run build:safari`; native Safari runtime loading is not part of this release
+gate.
 
 ## License
 MIT

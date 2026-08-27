@@ -54,10 +54,12 @@ Pages>/PRIVACY`
 ### Detailed description
 
 ```
-Read any page in two languages at once. Bilingual Translate inserts the
-translation directly beneath each paragraph on the page you're already
-reading — the original text never moves. No tab-switching to a separate
-translator, no copy-pasting text back and forth, no Pro tier, no account.
+Read any page in two languages at once. Bilingual Translate translates directly
+on the page you're already reading. In the default Translation mode, translated
+text is shown in place and the source text is hidden; Original-only restores the
+source, while Bilingual shows both. The existing DOM elements, links, and event
+behavior remain intact. No tab-switching to a separate translator, no
+copy-pasting text back and forth, no Pro tier, no account.
 
 On-device by default. Out of the box, translation runs entirely on your
 own device using Chrome's built-in Translator API: no translation network
@@ -68,8 +70,8 @@ opt-in extra.
 
 Want a different engine — for a language pair the on-device model
 doesn't cover, or for a particular model's translation quality? The UI offers
-a 194-language catalog with provider-specific availability. Bring your own API
-key for a built-in provider preset, or add a fully custom endpoint of your own:
+a 194-language catalog with provider-specific availability. The 15 built-in
+provider presets are listed below; you can also add a fully custom endpoint:
 
   - On-device (Chrome, private) — the default, no key, no network
   - Google Translate (free, unofficial endpoint) — no key required
@@ -109,8 +111,10 @@ Other features:
     OCR; the result is shown in a popover, with an optional per-image overlay
   - Compact history/failure panel with counts, retry controls, and explicit
     reasons for unsupported content
-  - Closed shadow roots and low-confidence OCR are reported as unsupported rather
-    than claimed translated; OCR image bytes are not logged or persisted
+  - Closed shadow roots and inaccessible frame/canvas surfaces are reported as
+    explicit unsupported cases. Low-confidence OCR is filtered out and reported
+    as retryable `no readable text found`/OCR failure, rather than as structural
+    unsupported coverage; OCR image bytes are not logged or persisted
   - Import and export your provider configuration, optionally including
     API keys, to move settings between machines or back them up
   - Free and open source, MIT licensed — the code is auditable and
@@ -123,7 +127,7 @@ Other features:
 
 Every entry below corresponds 1:1 with `AITranslate/extension/manifest.json`,
 which currently requests exactly:
-`"permissions": ["storage", "offscreen"]` and
+`"permissions": ["storage", "offscreen", "webNavigation"]` and
 `"host_permissions": ["<all_urls>"]`
 (no `scripting`, no `activeTab`).
 
@@ -146,10 +150,19 @@ document. This permission is required for the default (on-device)
 provider to function at all.
 ```
 
+**webNavigation**
+```
+Reads the frame tree for the tab being translated so the extension can
+address every matching frame, including nested frames, with its content
+script messages. It is used for frame discovery and translation coverage
+aggregation only; the extension does not use it to record browsing history
+or navigation activity.
+```
+
 **Host permission — `<all_urls>`**
 ```
 This extension translates the page the user is currently viewing, in
-place, and lets the user pick from ten built-in providers or a fully
+place, and lets the user pick from 15 built-in provider presets or a fully
 custom API endpoint. Two things require broad host access:
 
 1. The content script needs to run on whatever page the user opens, in
