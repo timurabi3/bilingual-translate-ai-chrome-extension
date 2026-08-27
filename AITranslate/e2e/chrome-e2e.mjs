@@ -123,14 +123,22 @@ async function tabCoverage(worker, tabId) {
   return worker.evaluate(async (id) => {
     const frames = await chrome.webNavigation.getAllFrames({ tabId: id });
     const snapshots = await Promise.all(frames.map(async ({ frameId }) => {
-      try { return (await chrome.tabs.sendMessage(id, { type: "COVERAGE_GET" }, { frameId }))?.coverage || null; } catch { return null; }
+      try { return { frameId, coverage: (await chrome.tabs.sendMessage(id, { type: "COVERAGE_GET" }, { frameId }))?.coverage || null }; } catch { return { frameId, coverage: null }; }
     }));
-    const total = { eligible: 0, queued: 0, translated: 0, injected: 0, failed: 0, unsupported: 0, graphicsEligible: 0, graphicsControls: 0, ocrAttempted: 0, ocrSucceeded: 0, byReason: {} };
-    for (const snapshot of snapshots) {
+    // Recent entries are diagnostic evidence, not page payloads. Keep their
+    // frame identity while bounding them and removing any accidental data URL
+    // or key-looking value before an assertion ever logs the aggregate.
+    const safe = (value) => String(value ?? "")
+      .replace(/data:[^,\s]*,[^\s]*/giu, "[redacted-data-url]")
+      .replace(/api[_ -]?key\s*[:=]\s*\S+/giu, "[redacted-api-key]");
+    const total = { eligible: 0, queued: 0, translated: 0, injected: 0, failed: 0, unsupported: 0, graphicsEligible: 0, graphicsControls: 0, ocrAttempted: 0, ocrSucceeded: 0, byReason: {}, recent: [] };
+    for (const { frameId, coverage: snapshot } of snapshots) {
       if (!snapshot) { total.unsupported += 1; total.byReason["unreachable-frame"] = (total.byReason["unreachable-frame"] || 0) + 1; continue; }
       for (const key of ["eligible", "queued", "translated", "injected", "failed", "unsupported", "graphicsEligible", "graphicsControls", "ocrAttempted", "ocrSucceeded"]) total[key] += Number(snapshot[key] || 0);
       for (const [reason, count] of Object.entries(snapshot.byReason || {})) total.byReason[reason] = (total.byReason[reason] || 0) + Number(count);
+      for (const entry of Array.isArray(snapshot.recent) ? snapshot.recent : []) total.recent.push({ frameId, type: safe(entry?.type || "unknown"), unitId: safe(entry?.unitId), preview: safe(entry?.preview), timestamp: Number(entry?.timestamp || 0) });
     }
+    total.recent.sort((a, b) => b.timestamp - a.timestamp); total.recent.splice(50);
     return total;
   }, tabId);
 }
@@ -298,6 +306,8 @@ async function ocrChecks(page, worker, tabId, { retranslateAfterFirstOcr }) {
   const imageSnapshot = await waitForOcrCount(1, 1, "first image OCR");
   const imageRows = await popoverRows();
   const imageMatch = assertRasterRow(imageRows, "GET NOW");
+  const firstImageOcrHistory = imageSnapshot.recent.filter((entry) => entry.type === "ocr" && entry.preview.includes("GET NOW"));
+  assert.ok(firstImageOcrHistory.length > 0, `first GET NOW OCR has no retained recent-history evidence: ${JSON.stringify(imageSnapshot)}`);
   const boxesBeforeToggle = await viewportBoxes();
   assert.ok(boxesBeforeToggle.sourceVisible && boxesBeforeToggle.controlVisible && boxesBeforeToggle.popoverVisible && boxesBeforeToggle.actionVisible, `OCR controls are not interactable in viewport: ${JSON.stringify(boxesBeforeToggle)}`);
   await page.locator("[data-xlate-ocr-overlay-toggle]").click();
@@ -316,7 +326,7 @@ async function ocrChecks(page, worker, tabId, { retranslateAfterFirstOcr }) {
   await page.evaluate(() => scrollBy(0, 80)); await page.setViewportSize({ width: 1100, height: 700 }); await page.waitForTimeout(200);
   const afterScroll = await geometry();
   assert.ok(afterScroll.labels >= 1 && afterScroll.labelsInside && afterScroll.control.width > 0 && afterScroll.control.height > 0 && afterScroll.controlInside && afterScroll.popover.width > 0 && afterScroll.popover.height > 0 && afterScroll.popoverAttached && afterScroll.overlayAction === "Hide overlay", `OCR geometry failed after scroll/resize: ${JSON.stringify(afterScroll)}`);
-  const retranslationSnapshot = await retranslateAfterFirstOcr(imageSnapshot);
+  const retranslationSnapshot = await retranslateAfterFirstOcr(imageSnapshot, firstImageOcrHistory);
 
   // The first OCR UI must be physically gone before the screenshot-backed
   // canvas read. Otherwise captureVisibleTab can OCR GET NOW and the popover's
@@ -356,7 +366,7 @@ async function ocrChecks(page, worker, tabId, { retranslateAfterFirstOcr }) {
   const canvasRows = await popoverRows();
   const canvasMatch = assertRasterRow(canvasRows, "READ THIS");
   assert.ok(canvasRows.every((row) => row.original.toUpperCase() !== "GET NOW"), `second popover reused the first raster: ${JSON.stringify(canvasRows)}`);
-  return { imageRows, imageMatch, imageSnapshot, retranslationSnapshot, canvasRows, canvasMatch, snapshot: canvasSnapshot };
+  return { imageRows, imageMatch, imageSnapshot, firstImageOcrHistory, retranslationSnapshot, canvasRows, canvasMatch, snapshot: canvasSnapshot };
 }
 
 let context; let serverStarted = false;
@@ -437,15 +447,19 @@ try {
   assert.equal(ocrBaseCoverage.eligible, ocrBaseCoverage.injected, `OCR base translation is incomplete: ${JSON.stringify(ocrBaseCoverage)}`);
   assert.equal(ocrBaseCoverage.eligible, expectedDomUnits, `fixture DOM coverage changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
   assert.equal(ocrBaseCoverage.injected, expectedDomUnits, `fixture DOM injection changed before OCR: ${JSON.stringify(ocrBaseCoverage)}`);
-  const retranslateAfterFirstOcr = async (before) => {
+  const retranslateAfterFirstOcr = async (before, firstImageOcrHistory) => {
     assert.equal(before.ocrAttempted, 1, `first OCR attempt was not recorded before retranslation: ${JSON.stringify(before)}`);
     assert.equal(before.ocrSucceeded, 1, `first OCR success was not recorded before retranslation: ${JSON.stringify(before)}`);
+    assert.ok(firstImageOcrHistory.length > 0, `first OCR recent-history evidence is unexpectedly empty: ${JSON.stringify(before)}`);
     assert.equal(before.unsupported, structuralUnsupported.count, `structural unsupported count was wrong before OCR retranslation: ${JSON.stringify(before)}`);
     assert.deepEqual(before.byReason, structuralUnsupported.byReason, `structural unsupported reasons were wrong before OCR retranslation: ${JSON.stringify(before)}`);
     log("coverage before first-OCR retranslation:", JSON.stringify(before));
     const rerun = await fanout(worker, fixtureTab.id, "TRIGGER_TRANSLATE", { sourceLang: "en", targetLang: "de" });
     assert.ok(rerun.ok, `first-OCR retranslation fanout failed: ${JSON.stringify(rerun)}`);
     const after = await waitForCoverage(worker, fixtureTab.id, (coverage) => coverage.eligible === expectedDomUnits && coverage.injected === expectedDomUnits && coverage.queued === 0 && coverage.failed === 0 && coverage.graphicsEligible === 2 && coverage.graphicsControls === 2 && coverage.ocrAttempted === 1 && coverage.ocrSucceeded === 1 && coverage.unsupported === structuralUnsupported.count && JSON.stringify(coverage.byReason) === JSON.stringify(structuralUnsupported.byReason), "first-OCR retranslation to preserve structural and OCR coverage");
+    for (const evidence of firstImageOcrHistory) {
+      assert.ok(after.recent.some((entry) => entry.frameId === evidence.frameId && entry.type === evidence.type && entry.unitId === evidence.unitId && entry.preview === evidence.preview && entry.timestamp === evidence.timestamp), `first OCR history record was not preserved across retranslation: before=${JSON.stringify(evidence)} after=${JSON.stringify(after.recent)}`);
+    }
     log("coverage after first-OCR retranslation:", JSON.stringify(after));
     return after;
   };
