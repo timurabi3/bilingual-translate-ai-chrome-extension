@@ -25,6 +25,7 @@ export function createCoverageStore({ historyLimit = 50 } = {}) {
           id,
           sourceText,
           eligible: true,
+          active: true,
           queued: false,
           translated: false,
           injected: false,
@@ -32,9 +33,16 @@ export function createCoverageStore({ historyLimit = 50 } = {}) {
           error: null,
         });
       } else {
-        update(id, { sourceText, eligible: true });
+        update(id, { sourceText, eligible: true, active: true });
       }
     },
+    activate(id) {
+      if (units.has(id)) update(id, { active: true });
+    },
+    deactivate(id) {
+      if (units.has(id)) update(id, { active: false, queued: false });
+    },
+    removeUnit(id) { units.delete(id); },
     queued(id) { update(id, { queued: true }); },
     translated(id, providerId) { update(id, { queued: false, translated: true, providerId }); },
     injected(id) { update(id, { queued: false, injected: true, failed: false, error: null }); },
@@ -71,14 +79,16 @@ export function createCoverageStore({ historyLimit = 50 } = {}) {
     },
     // DOM units only: a failed image is retried through its own control, which
     // still knows which element to re-read.
-    retryable() { return [...units.values()].filter((unit) => unit.failed && !unit.injected); },
+    retryable() {
+      return [...units.values()].filter((unit) => unit.active !== false && unit.failed && !unit.injected);
+    },
     failedGraphics() {
       return [...graphics.entries()]
         .filter(([, graphic]) => graphic.attempted && graphic.succeeded === false)
         .map(([id, graphic]) => ({ id, error: graphic.error }));
     },
     snapshot() {
-      const values = [...units.values()];
+      const values = [...units.values()].filter((unit) => unit.active !== false);
       const count = (field) => values.filter((unit) => unit[field]).length;
       const graphicValues = [...graphics.values()];
       const countGraphics = (field) => graphicValues.filter((graphic) => graphic[field]).length;

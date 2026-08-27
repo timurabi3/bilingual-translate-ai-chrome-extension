@@ -159,3 +159,23 @@ it("removes stale graphic state without removing structural unsupported records"
     recent: [],
   });
 });
+
+it("limits failures and retries to active current DOM units without erasing history", () => {
+  const store = createCoverageStore();
+  store.discover("dom-1", "失败");
+  store.failed("dom-1", "provider timeout");
+
+  store.deactivate("dom-1");
+  expect(store.snapshot()).toMatchObject({ eligible: 0, failed: 0 });
+  expect(store.retryable()).toEqual([]);
+
+  store.activate("dom-1");
+  expect(store.snapshot()).toMatchObject({ eligible: 1, failed: 1 });
+  expect(store.retryable()).toEqual([expect.objectContaining({ id: "dom-1" })]);
+
+  store.removeUnit("dom-1");
+  expect(store.snapshot()).toMatchObject({ eligible: 0, failed: 0 });
+  expect(store.snapshot().recent).toEqual([
+    expect.objectContaining({ unitId: "dom-1", type: "failure" }),
+  ]);
+});

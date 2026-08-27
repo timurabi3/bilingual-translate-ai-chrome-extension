@@ -96,6 +96,10 @@ export function createTranslationScheduler({ translate, inject, coverage, batchS
       generation += 1;
       pending.clear();
     },
+    remove(id) {
+      pending.delete(id);
+      inFlight.delete(id);
+    },
     size() { return pending.size; },
   };
 }

@@ -35,6 +35,11 @@ function visible(element) {
   return true;
 }
 
+export function isTranslationUnitVisible(unit) {
+  const element = unit?.kind === "attribute" ? unit.element : unit?.anchor;
+  return !!element?.isConnected && visible(element);
+}
+
 function belongsToSvgText(node) {
   for (let element = node.parentElement; element; element = element.parentElement) {
     const tagName = element.tagName?.toUpperCase();

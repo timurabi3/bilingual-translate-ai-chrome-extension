@@ -1,4 +1,4 @@
-import { collectTranslationUnits } from "../segment/translationUnits.js";
+import { collectTranslationUnits, isTranslationUnitVisible } from "../segment/translationUnits.js";
 import { removeAllTranslations } from "./inject.js";
 import { createCoverageStore } from "./coverageStore.js";
 import { createTranslationScheduler } from "./scheduler.js";
@@ -108,25 +108,59 @@ function enqueueUnit(unit) {
   scheduler.enqueue(scheduled);
 }
 
+function retireUnit(id) {
+  scheduler.remove(id);
+  hiddenUnits.delete(id);
+  knownUnits.delete(id);
+  unitStore.remove(id);
+  coverageStore.removeUnit(id);
+}
+
+function reconcileCurrentUnits() {
+  for (const [id, unit] of [...knownUnits]) {
+    if (!unitTarget(unit)?.isConnected) {
+      retireUnit(id);
+      continue;
+    }
+    if (!isTranslationUnitVisible(unit)) {
+      hiddenUnits.set(id, unit);
+      coverageStore.deactivate(id);
+      continue;
+    }
+    if (hiddenUnits.has(id)) {
+      hiddenUnits.delete(id);
+      coverageStore.activate(id);
+    }
+  }
+}
+
+function acceptVisibleUnit(unit) {
+  const known = knownUnits.get(unit.id);
+  if (known) {
+    hiddenUnits.delete(unit.id);
+    coverageStore.activate(unit.id);
+    // Order matters: once translated, this node's text IS the translation, so
+    // a change check would fire forever. Ask "did I write this?" first.
+    if (isOwnRendering(unit)) return false;
+    if (known.text === unit.text) return false;
+    // The page replaced the text itself. It becomes the new reversible
+    // original; otherwise the stale translation would overwrite the page.
+    unitStore.replaceSource(unit);
+  }
+  enqueueUnit(unit);
+  return true;
+}
+
 // Collect with includeHidden so invisible units are remembered instead of
 // dropped, and schedule only what is displayable right now.
 function enqueueUnits(root) {
   for (const unit of collectTranslationUnits(root, { includeHidden: true, ...collectOptions })) {
     if (!unit.visible) {
-      if (!knownUnits.has(unit.id)) hiddenUnits.set(unit.id, unit);
+      hiddenUnits.set(unit.id, unit);
+      if (knownUnits.has(unit.id)) coverageStore.deactivate(unit.id);
       continue;
     }
-    const known = knownUnits.get(unit.id);
-    if (known) {
-      // Order matters: once translated, this node's text IS the translation, so
-      // a change check would fire forever. Ask "did I write this?" first.
-      if (isOwnRendering(unit)) continue;
-      if (known.text === unit.text) continue;
-      // The page replaced the text itself. It becomes the new reversible
-      // original; otherwise the stale translation would overwrite the page.
-      unitStore.replaceSource(unit);
-    }
-    enqueueUnit(unit);
+    acceptVisibleUnit(unit);
   }
 }
 
@@ -275,6 +309,7 @@ async function processInvalidatedRoots(roots) {
   // The replacement run re-collects the document. Drop roots observed while
   // its predecessor is settling instead of translating them under old options.
   if (translationRuns.restartPending()) return;
+  reconcileCurrentUnits();
   for (const root of roots) {
     if (root.isConnected) enqueueUnits(root);
   }
@@ -305,8 +340,7 @@ async function flushRevealedUnits() {
       continue;
     }
     if (!fresh.visible) continue;
-    enqueueUnit(fresh);
-    revealed = true;
+    if (acceptVisibleUnit(fresh)) revealed = true;
   }
   if (revealed) await scheduler.flush();
 }
@@ -352,7 +386,10 @@ browser.runtime.onMessage.addListener(async (msg) => {
     unitStore.setMode(currentDisplayMode);
     return { ok: true };
   }
-  if (msg.type === MSG.COVERAGE_GET) return { ok: true, coverage: coverageStore.snapshot() };
+  if (msg.type === MSG.COVERAGE_GET) {
+    reconcileCurrentUnits();
+    return { ok: true, coverage: coverageStore.snapshot() };
+  }
   if (msg.type === MSG.COVERAGE_RESET) {
     coverageStore.reset();
     return { ok: true, coverage: coverageStore.snapshot() };

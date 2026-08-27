@@ -50,6 +50,10 @@ export function createRootRegistry({ invalidate, registerUnsupported }) {
         // Our own injected UI mutates while rendering; re-invalidating it would
         // feed the observer its own output forever.
         if (mutation.type === "attributes") invalidate(mutation.target);
+        // Added nodes are useful collection roots, but removed nodes no longer
+        // have a connected root. Invalidate their former parent so the current
+        // unit tracker gets a chance to retire the disconnected records.
+        if (mutation.type === "childList" && mutation.removedNodes.length) invalidate(mutation.target);
         for (const node of mutation.addedNodes || []) {
           if (extensionOwned(node)) continue;
           if (node.nodeType === Node.ELEMENT_NODE) {
