@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { aggregateCoverage, sendToAllFrames } from "../../src/background/frameMessaging.js";
+import { aggregateCoverage, resolveTopFrameRect, sendToAllFrames } from "../../src/background/frameMessaging.js";
 
 describe("sendToAllFrames", () => {
   it("delivers the message to every frame id", async () => {
@@ -29,6 +29,26 @@ describe("sendToAllFrames", () => {
     expect(failed.frameId).toBe(1);
     expect(failed.error).toContain("Could not establish connection");
   });
+});
+
+it("maps a nested frame-local rectangle into top-viewport coordinates", async () => {
+  const getFrame = vi.fn(async ({ frameId }) =>
+    frameId === 7
+      ? { frameId: 7, parentFrameId: 3, url: "https://captcha.example/challenge" }
+      : { frameId: 3, parentFrameId: 0, url: "https://embed.example/container" }
+  );
+  const getChildFrameRect = vi.fn(async ({ childFrameUrl }) =>
+    childFrameUrl.includes("captcha")
+      ? { x: 100, y: 200, scaleX: 0.5, scaleY: 0.5 }
+      : { x: 20, y: 30, scaleX: 2, scaleY: 2 }
+  );
+
+  const result = await resolveTopFrameRect(
+    { tabId: 41, frameId: 7, rect: { x: 10, y: 20, width: 640, height: 86 } },
+    { getFrame, getChildFrameRect }
+  );
+
+  expect(result).toEqual({ x: 230, y: 450, width: 640, height: 86 });
 });
 
 describe("aggregateCoverage", () => {

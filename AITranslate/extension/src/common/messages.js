@@ -19,6 +19,7 @@ export const MSG = {
   // Image/canvas OCR. Text baked into a picture is unreachable by any DOM work,
   // so it is recognized locally and then translated like any other text.
   OCR_RECOGNIZE: "OCR_RECOGNIZE", // content -> background: {source, sourceLang, targetLang}
+  FRAME_ELEMENT_RECT: "FRAME_ELEMENT_RECT", // background -> parent content frame: {childFrameUrl}
   // On-device Translator API (Chrome only, runs in the offscreen document).
   OD_TRANSLATE: "OD_TRANSLATE", // {blocks, sourceLang, targetLang} -> {ok, translations}
   OD_AVAILABILITY: "OD_AVAILABILITY", // {sourceLang, targetLang} -> {ok, state}

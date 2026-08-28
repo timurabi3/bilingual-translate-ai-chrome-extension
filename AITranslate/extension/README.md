@@ -35,8 +35,9 @@ below).** One codebase — the build injects a `browser → chrome` shim so both
   OCR control. The result opens in a popover; an overlay per image is optional,
   and a compact history/failure panel exposes counts, retries, and reasons.
 - Image CAPTCHAs with a noisy raster prompt get a persistent `CAPTCHA lesen`
-  control. It translates only the instruction strip after a user click and never
-  selects challenge tiles or submits the form.
+  control, including prompts inside nested cross-origin frames. It translates
+  only the instruction strip after a user click and never selects challenge
+  tiles or submits the form.
 - Closed shadow roots and inaccessible frame/canvas surfaces are reported as
   explicit unsupported cases. Low-confidence OCR is filtered out and reported as
   retryable `no readable text found`/OCR failure rather than as structural
@@ -102,8 +103,8 @@ and drives an actual translation.
 
 ## Tests
 `npm test` runs the Vitest suite (adapters, segmentation, dispatch, injection,
-domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 231
-tests across 36 files). The pure logic is unit-tested without a browser;
+domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 236
+tests across 37 files). The pure logic is unit-tested without a browser;
 injection/observers and the end-to-end flow are verified against real Chrome via
 `e2e/chrome-e2e.mjs`. The Safari bundle build is verified with
 `npm run build:safari`; native Safari runtime loading is not part of this release

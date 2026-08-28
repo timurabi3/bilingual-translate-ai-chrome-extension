@@ -32,6 +32,35 @@ it("uses a viewport capture for canvas/region sources", async () => {
   expect(captureVisible).toHaveBeenCalledTimes(1);
 });
 
+it("maps a subframe region into the top viewport before capturing it", async () => {
+  const captureVisible = vi.fn(async () => "data:image/png;base64,AA==");
+  const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [] }));
+  const resolveFrameRect = vi.fn(async () => ({ x: 110, y: 220, width: 640, height: 86 }));
+  const service = createOcrService({
+    sendOffscreen,
+    translateUnits: vi.fn(async () => []),
+    fetchImage: vi.fn(),
+    captureVisible,
+    resolveFrameRect,
+  });
+
+  await service.recognize({
+    source: { kind: "region", rect: { x: 10, y: 20, width: 640, height: 86 } },
+    sender: { frameId: 7, tab: { id: 41, windowId: 4 } },
+    sourceLang: "zh-CN",
+    targetLang: "de",
+    mode: "captchaPrompt",
+  });
+
+  expect(resolveFrameRect).toHaveBeenCalledWith({
+    tabId: 41,
+    frameId: 7,
+    rect: { x: 10, y: 20, width: 640, height: 86 },
+  });
+  expect(captureVisible).toHaveBeenCalledWith(4);
+  expect(sendOffscreen.mock.calls[0][0].payload.crop).toEqual({ x: 110, y: 220, width: 640, height: 86 });
+});
+
 it("forwards CAPTCHA prompt mode only to the local OCR stage", async () => {
   const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [] }));
   const service = createOcrService({

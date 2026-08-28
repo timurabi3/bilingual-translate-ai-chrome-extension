@@ -4,7 +4,7 @@
 // fallback for images the site refuses to serve to us (hotlink protection,
 // CORS, auth). The capture path crops using viewport coordinates, so it is only
 // valid for the top frame -- a subframe's rectangle means nothing there.
-export function createOcrService({ sendOffscreen, translateUnits, fetchImage, captureVisible }) {
+export function createOcrService({ sendOffscreen, translateUnits, fetchImage, captureVisible, resolveFrameRect }) {
   return {
     async recognize({ source, sourceLang, targetLang, providerId, mode, sender }) {
       let image;
@@ -14,20 +14,42 @@ export function createOcrService({ sendOffscreen, translateUnits, fetchImage, ca
         try {
           image = await fetchImage(source.url);
         } catch {
-          // Cropping a subframe image out of the top-frame screenshot would cut
-          // the wrong pixels. Report it unsupported rather than OCR garbage.
           if (sender?.frameId > 0) {
-            return { ok: false, error: "unsupported: frame-image-capture" };
+            if (!resolveFrameRect || sender?.tab?.id == null) {
+              return { ok: false, error: "unsupported: frame-image-capture" };
+            }
+            try {
+              crop = await resolveFrameRect({
+                tabId: sender.tab.id,
+                frameId: sender.frameId,
+                rect: source.rect,
+              });
+            } catch {
+              return { ok: false, error: "unsupported: frame-image-capture" };
+            }
+          } else {
+            crop = source.rect;
           }
           image = await captureVisible(sender?.tab?.windowId);
-          crop = source.rect;
         }
       } else {
         if (sender?.frameId > 0) {
-          return { ok: false, error: "unsupported: frame-canvas-capture" };
+          if (!resolveFrameRect || sender?.tab?.id == null) {
+            return { ok: false, error: "unsupported: frame-canvas-capture" };
+          }
+          try {
+            crop = await resolveFrameRect({
+              tabId: sender.tab.id,
+              frameId: sender.frameId,
+              rect: source.rect,
+            });
+          } catch {
+            return { ok: false, error: "unsupported: frame-canvas-capture" };
+          }
+        } else {
+          crop = source.rect;
         }
         image = await captureVisible(sender?.tab?.windowId);
-        crop = source.rect;
       }
 
       const ocr = await sendOffscreen({

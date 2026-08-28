@@ -14,6 +14,8 @@ const SCREENSHOT_DIR = path.join(__dirname, "screenshots");
 const PROFILE_DIR = path.join(__dirname, ".profile-e2e");
 const PORT = 8741;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
+const FRAME_PORT = 8742;
+const FRAME_ORIGIN = `http://127.0.0.1:${FRAME_PORT}`;
 const log = (...values) => console.log("[e2e]", ...values);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -69,24 +71,30 @@ const TEST_PAGE = `<!doctype html>
 const NEXT_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Next page</title></head>
 <body><h1 id="next-heading">下一页内容</h1><p id="next-copy">这个新窗口也应该自动翻译。</p></body></html>`;
 
-const CAPTCHA_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>CAPTCHA reader</title>
+const CAPTCHA_INNER_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>CAPTCHA reader frame</title>
 <style>
   body{font:18px/1.4 system-ui;margin:40px;background:#181a1b;color:#eee}
   .captcha-shell{width:680px;padding:18px;background:#242728}
   #captcha-prompt{display:block;width:640px;height:86px}
   #captcha-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:12px}
-  #captcha-grid button{height:150px} #captcha-submit{width:100%;height:50px;margin-top:14px}
+  #captcha-grid button{height:150px;padding:0} #captcha-grid canvas{display:block;width:100%;height:150px}
+  #captcha-submit{width:100%;height:50px;margin-top:14px}
+  #qr-panel{display:flex;gap:20px;align-items:start;margin-top:16px}#qr{width:110px;height:110px}#qr-help{width:250px;height:50px;background-image:linear-gradient(#ddd,#bbb)}
 </style></head><body>
-  <section class="captcha-shell" role="dialog" aria-modal="true">
-    <p>请选择所有符合描述的图片</p>
-    <canvas id="captcha-prompt" width="1280" height="172"></canvas>
-    <div id="captcha-grid">${Array.from({ length: 9 }, (_, index) => `<button type="button">图片 ${index + 1}</button>`).join("")}</div>
-    <button id="captcha-submit" type="button">提交</button>
-  </section>
+  <main>
+    <section class="captcha-shell" role="dialog" aria-modal="true">
+      <p>请选择所有符合描述的图片</p>
+      <canvas id="captcha-prompt" width="1280" height="172"></canvas>
+      <div id="captcha-grid">${Array.from({ length: 9 }, (_, index) => `<button type="button"><canvas class="tile" width="400" height="300" aria-label="图片 ${index + 1}"></canvas></button>`).join("")}</div>
+      <button id="captcha-submit" type="button">提交</button>
+    </section>
+    <section id="qr-panel"><canvas id="qr" width="220" height="220"></canvas><div id="qr-help"></div></section>
+  </main>
   <script>
     window.__captchaActions = { tileClicks: 0, submitClicks: 0 };
     document.querySelectorAll('#captcha-grid button').forEach((button) => button.onclick = () => window.__captchaActions.tileClicks++);
     document.querySelector('#captcha-submit').onclick = () => window.__captchaActions.submitClicks++;
+    document.querySelectorAll('.tile').forEach((tile,index)=>{const tileDrawing=tile.getContext('2d');tileDrawing.fillStyle=index%2?'#ddd':'#9cba85';tileDrawing.fillRect(0,0,tile.width,tile.height)});
     const canvas = document.querySelector('#captcha-prompt'); const drawing = canvas.getContext('2d');
     drawing.fillStyle='#d6eee1'; drawing.fillRect(0,0,canvas.width,canvas.height);
     let seed=7331; const random=()=>((seed=(seed*48271)%2147483647)/2147483647);
@@ -95,6 +103,10 @@ const CAPTCHA_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf
     drawing.fillText('请选择3个自动售货机',100,92);
   </script>
 </body></html>`;
+
+const CAPTCHA_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>CAPTCHA host</title>
+<style>body{margin:20px;background:#111}iframe{display:block;width:720px;height:1160px;border:6px solid #555;transform:scale(.9);transform-origin:top left}</style>
+</head><body><iframe id="captcha-frame" src="${FRAME_ORIGIN}/captcha-inner"></iframe></body></html>`;
 
 const server = http.createServer((req, res) => {
   if (req.url === "/v1/chat/completions" && req.method === "POST") {
@@ -124,6 +136,15 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(CAPTCHA_PAGE); return;
   }
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(TEST_PAGE);
+});
+const frameServer = http.createServer((req, res) => {
+  if (req.url === "/captcha-inner") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(CAPTCHA_INNER_PAGE);
+    return;
+  }
+  res.writeHead(404);
+  res.end("not found");
 });
 
 function chromeForTesting() {
@@ -409,6 +430,14 @@ async function ocrChecks(page, worker, tabId, { retranslateAfterFirstOcr }) {
 async function captchaReaderChecks(context, worker) {
   const page = await context.newPage();
   await page.goto(`${ORIGIN}/captcha`, { waitUntil: "domcontentloaded" });
+  let challengeFrame;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    challengeFrame = page.frames().find((candidate) => candidate.url() === `${FRAME_ORIGIN}/captcha-inner`);
+    if (challengeFrame) break;
+    await sleep(100);
+  }
+  assert.ok(challengeFrame, "cross-origin CAPTCHA frame missing");
+  await challengeFrame.waitForLoadState("domcontentloaded");
   const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((candidate) => candidate.url === url), `${ORIGIN}/captcha`);
   assert.ok(tab?.id != null, "could not resolve CAPTCHA fixture tab");
   const trigger = await fanout(worker, tab.id, "TRIGGER_TRANSLATE", {
@@ -417,17 +446,19 @@ async function captchaReaderChecks(context, worker) {
     displayMode: "translation",
   });
   assert.ok(trigger.ok, `CAPTCHA fixture translation fanout failed: ${JSON.stringify(trigger)}`);
-  await page.waitForSelector("[data-xlate-captcha-reader]", { state: "visible" });
-  const before = await page.evaluate(() => ({
+  await challengeFrame.waitForSelector("[data-xlate-captcha-reader]", { state: "visible" });
+  const before = await challengeFrame.evaluate(() => ({
     label: document.querySelector("[data-xlate-captcha-reader]")?.textContent,
+    readerCount: document.querySelectorAll("[data-xlate-captcha-reader]").length,
     actions: window.__captchaActions,
   }));
   assert.equal(before.label, "CAPTCHA lesen");
+  assert.equal(before.readerCount, 1, `CAPTCHA fixture exposed duplicate reader controls: ${JSON.stringify(before)}`);
   assert.deepEqual(before.actions, { tileClicks: 0, submitClicks: 0 });
 
-  await page.locator("[data-xlate-captcha-reader]").click();
-  await page.waitForSelector("[data-xlate-ocr-popover]", { timeout: 240000 });
-  const result = await page.evaluate(() => ({
+  await challengeFrame.locator("[data-xlate-captcha-reader]").click();
+  await challengeFrame.waitForSelector("[data-xlate-ocr-popover]", { timeout: 240000 });
+  const result = await challengeFrame.evaluate(() => ({
     original: document.querySelector(".xlate-ocr-original")?.textContent || "",
     translated: document.querySelector(".xlate-ocr-translated")?.textContent || "",
     confidence: document.querySelector(".xlate-ocr-confidence")?.textContent || "",
@@ -442,9 +473,11 @@ async function captchaReaderChecks(context, worker) {
   return { ...result, coverage };
 }
 
-let context; let serverStarted = false;
+let context; let serverStarted = false; let frameServerStarted = false;
 try {
-  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true }); await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve)); serverStarted = true;
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve)); serverStarted = true;
+  await new Promise((resolve) => frameServer.listen(FRAME_PORT, "127.0.0.1", resolve)); frameServerStarted = true;
   assert.ok(fs.existsSync(path.join(EXT, "manifest.json")), `Chrome build missing: ${EXT}`);
   const coldPopup = await coldPopupReadiness();
   fs.rmSync(PROFILE_DIR, { recursive: true, force: true });
@@ -586,5 +619,6 @@ try {
   log("E2E RESULT: PASS", JSON.stringify({ coldPopup, startupPopup, warmPopup, replacement, captchaReader, nextPageProof, coverage: finalCoverage }));
 } finally {
   await context?.close().catch(() => {}); if (serverStarted) await new Promise((resolve) => server.close(resolve));
+  if (frameServerStarted) await new Promise((resolve) => frameServer.close(resolve));
   for (let run = 0; run < 3; run += 1) fs.rmSync(`${PROFILE_DIR}-cold-${run}`, { recursive: true, force: true });
 }

@@ -7,6 +7,7 @@ import { createMutationWorkQueue } from "./mutationWorkQueue.js";
 import { createRootRegistry } from "./rootRegistry.js";
 import { createGraphicsController } from "./graphicsController.js";
 import { isCaptchaPrompt } from "./captchaPrompt.js";
+import { findChildFrameRect } from "./frameGeometry.js";
 import { createOcrOverlay } from "./ocrOverlay.js";
 import { createCoveragePanel } from "./coveragePanel.js";
 import { createUnitStore } from "./unitStore.js";
@@ -386,6 +387,10 @@ function translatePage(options = {}) {
 }
 
 browser.runtime.onMessage.addListener(async (msg) => {
+  if (msg.type === MSG.FRAME_ELEMENT_RECT) {
+    const rect = findChildFrameRect(document, msg.payload?.childFrameUrl);
+    return rect ? { ok: true, rect } : { ok: false, error: "child frame element not found" };
+  }
   if (msg.type === MSG.TRIGGER_TRANSLATE) {
     // Return the in-flight run instead of clearing its DOM half way through.
     await translatePage(msg.payload);

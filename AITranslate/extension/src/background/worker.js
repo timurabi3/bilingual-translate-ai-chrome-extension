@@ -1,7 +1,7 @@
 import { getAdapter } from "../adapters/registry.js";
 import { loadSettings, saveSettings } from "./storage.js";
 import { createDispatcher } from "./dispatch.js";
-import { aggregateCoverage, sendToAllFrames } from "./frameMessaging.js";
+import { aggregateCoverage, resolveTopFrameRect, sendToAllFrames } from "./frameMessaging.js";
 import { askOffscreen } from "./offscreenClient.js";
 import { createOcrService } from "./ocrService.js";
 import { MSG } from "../common/messages.js";
@@ -27,11 +27,26 @@ async function captureVisible(windowId) {
   return browser.tabs.captureVisibleTab(windowId, { format: "png" });
 }
 
+async function resolveFrameRect(input) {
+  return resolveTopFrameRect(input, {
+    getFrame: (details) => browser.webNavigation.getFrame(details),
+    getChildFrameRect: async ({ tabId, parentFrameId, childFrameUrl }) => {
+      const response = await browser.tabs.sendMessage(
+        tabId,
+        { type: MSG.FRAME_ELEMENT_RECT, payload: { childFrameUrl } },
+        { frameId: parentFrameId }
+      );
+      return response?.ok ? response.rect : null;
+    },
+  });
+}
+
 const ocrService = createOcrService({
   sendOffscreen: ({ type, payload }) => askOffscreen(type, payload),
   translateUnits: (payload) => dispatcher.translateUnits(payload),
   fetchImage: fetchImageAsDataUrl,
   captureVisible,
+  resolveFrameRect,
 });
 
 // Toolbar badge: "!" when a translation request failed, cleared on success.

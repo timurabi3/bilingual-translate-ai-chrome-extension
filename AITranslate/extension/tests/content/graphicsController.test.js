@@ -60,6 +60,7 @@ it("shows a persistent read-only control for a CAPTCHA prompt and marks its OCR 
     <section role="dialog">
       <p>Bitte wählen Sie alle Bilder aus, die der Beschreibung entsprechen</p>
       <canvas id="prompt"></canvas>
+      <div>${'<canvas class="tile"></canvas>'.repeat(9)}</div>
     </section>`;
   const prompt = document.querySelector("#prompt");
   prompt.getBoundingClientRect = () => ({
@@ -69,6 +70,17 @@ it("shows a persistent read-only control for a CAPTCHA prompt and marks its OCR 
     bottom: 116,
     width: 640,
     height: 86,
+  });
+  document.querySelectorAll(".tile").forEach((tile, index) => {
+    const top = 130 + Math.floor(index / 3) * 160;
+    tile.getBoundingClientRect = () => ({
+      left: 20,
+      top,
+      right: 170,
+      bottom: top + 150,
+      width: 150,
+      height: 150,
+    });
   });
   const recognize = vi.fn();
   const controller = createGraphicsController({ document, recognize });

@@ -17,6 +17,39 @@ export async function sendToAllFrames(tabId, message, { getAllFrames, sendMessag
   );
 }
 
+export async function resolveTopFrameRect(
+  { tabId, frameId, rect },
+  { getFrame, getChildFrameRect }
+) {
+  let currentFrameId = frameId;
+  let mapped = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  const visited = new Set();
+
+  while (currentFrameId > 0) {
+    if (visited.has(currentFrameId)) throw new Error("frame geometry: parent cycle");
+    visited.add(currentFrameId);
+    const frame = await getFrame({ tabId, frameId: currentFrameId });
+    if (!frame || frame.parentFrameId == null || frame.parentFrameId < 0) {
+      throw new Error(`frame geometry: frame ${currentFrameId} disappeared`);
+    }
+    const placement = await getChildFrameRect({
+      tabId,
+      parentFrameId: frame.parentFrameId,
+      childFrameId: currentFrameId,
+      childFrameUrl: frame.url,
+    });
+    if (!placement) throw new Error(`frame geometry: parent cannot locate frame ${currentFrameId}`);
+    mapped = {
+      x: placement.x + mapped.x * placement.scaleX,
+      y: placement.y + mapped.y * placement.scaleY,
+      width: mapped.width * placement.scaleX,
+      height: mapped.height * placement.scaleY,
+    };
+    currentFrameId = frame.parentFrameId;
+  }
+  return mapped;
+}
+
 const COUNTERS = [
   "eligible",
   "queued",

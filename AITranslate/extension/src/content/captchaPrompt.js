@@ -35,7 +35,15 @@ function elementSignal(element) {
 function challengeRootFor(element) {
   const ownerDocument = element.ownerDocument;
   const explicit = element.closest?.(CHALLENGE_MARKER_SELECTOR);
-  if (explicit && explicit !== ownerDocument.body && explicit !== ownerDocument.documentElement) return explicit;
+  // A prompt image/canvas often carries an id such as `captcha-prompt` itself.
+  // That marker identifies the graphic, not a container in which the answer
+  // tiles can be found, so continue outward in that case.
+  if (
+    explicit &&
+    explicit !== element &&
+    explicit !== ownerDocument.body &&
+    explicit !== ownerDocument.documentElement
+  ) return explicit;
   const dialog = element.closest?.(DIALOG_SELECTOR);
   if (dialog && elementSignal(dialog)) return dialog;
 
@@ -66,13 +74,26 @@ function hasRasterSurface(element, getStyle) {
   }
 }
 
+function hasImageGridBelow(prompt, challengeRoot, getStyle) {
+  const promptRect = prompt.getBoundingClientRect();
+  let tiles = 0;
+  for (const element of challengeRoot.querySelectorAll("img,canvas,[role=img],div,span")) {
+    if (element === prompt || !hasRasterSurface(element, getStyle)) continue;
+    const rect = element.getBoundingClientRect();
+    const aspect = rect.width / Math.max(rect.height, 1);
+    const belowPrompt = rect.top >= promptRect.bottom - 4 && rect.top <= promptRect.bottom + 1200;
+    if (belowPrompt && rect.width >= 70 && rect.height >= 70 && aspect >= 0.55 && aspect <= 1.8) {
+      tiles += 1;
+      if (tiles >= 6) return true;
+    }
+  }
+  return false;
+}
+
 export function isCaptchaPrompt(element, getStyle = globalThis.getComputedStyle) {
-  return Boolean(
-    element?.nodeType === 1 &&
-      isWidePrompt(element) &&
-      challengeRootFor(element) &&
-      hasRasterSurface(element, getStyle)
-  );
+  if (element?.nodeType !== 1 || !isWidePrompt(element) || !hasRasterSurface(element, getStyle)) return false;
+  const challengeRoot = challengeRootFor(element);
+  return Boolean(challengeRoot && hasImageGridBelow(element, challengeRoot, getStyle));
 }
 
 // CSS-background prompts are invisible to an img/canvas query. Limit the more

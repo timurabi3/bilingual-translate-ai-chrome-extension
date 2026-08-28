@@ -14,9 +14,10 @@ it("finds a noisy wide image prompt inside a translated CAPTCHA dialog", () => {
       <div>${'<img class="tile" src="tile.png">'.repeat(9)}</div>
     </section>`;
   const prompt = document.querySelector("#prompt");
-  prompt.getBoundingClientRect = () => rect(640, 86);
-  document.querySelectorAll(".tile").forEach((tile) => {
-    tile.getBoundingClientRect = () => rect(200, 200);
+  prompt.getBoundingClientRect = () => ({ ...rect(640, 86), top: 80, bottom: 166 });
+  document.querySelectorAll(".tile").forEach((tile, index) => {
+    const top = 180 + Math.floor(index / 3) * 200;
+    tile.getBoundingClientRect = () => ({ left: 20, top, right: 220, bottom: top + 190, width: 200, height: 190 });
   });
 
   expect(isCaptchaPrompt(prompt)).toBe(true);
@@ -28,11 +29,33 @@ it("finds a CAPTCHA prompt rendered as a CSS background", () => {
     <div class="captcha-shell">
       <p>请选择所有符合描述的图片</p>
       <div id="prompt" style="background-image:url(prompt.png)"></div>
+      ${'<div class="tile" style="background-image:url(tile.png)"></div>'.repeat(9)}
     </div>`;
   const prompt = document.querySelector("#prompt");
-  prompt.getBoundingClientRect = () => rect(500, 70);
+  prompt.getBoundingClientRect = () => ({ ...rect(500, 70), top: 80, bottom: 150 });
+  document.querySelectorAll(".tile").forEach((tile, index) => {
+    const top = 170 + Math.floor(index / 3) * 170;
+    tile.getBoundingClientRect = () => ({ left: 20, top, right: 180, bottom: top + 160, width: 160, height: 160 });
+  });
 
   expect(findCaptchaPrompts(document)).toContain(prompt);
+});
+
+it("uses the surrounding challenge when the prompt itself has a CAPTCHA marker", () => {
+  document.body.innerHTML = `
+    <section role="dialog">
+      <p>请选择所有符合描述的图片</p>
+      <canvas id="captcha-prompt"></canvas>
+      <div>${'<canvas class="tile"></canvas>'.repeat(9)}</div>
+    </section>`;
+  const prompt = document.querySelector("#captcha-prompt");
+  prompt.getBoundingClientRect = () => ({ ...rect(640, 86), top: 80, bottom: 166 });
+  document.querySelectorAll(".tile").forEach((tile, index) => {
+    const top = 180 + Math.floor(index / 3) * 200;
+    tile.getBoundingClientRect = () => ({ left: 20, top, right: 220, bottom: top + 190, width: 200, height: 190 });
+  });
+
+  expect(isCaptchaPrompt(prompt)).toBe(true);
 });
 
 it("does not label an ordinary wide product image or a generic dialog", () => {
@@ -46,4 +69,44 @@ it("does not label an ordinary wide product image or a generic dialog", () => {
   expect(isCaptchaPrompt(document.querySelector("#product"))).toBe(false);
   expect(isCaptchaPrompt(document.querySelector("#dialog-banner"))).toBe(false);
   expect(findCaptchaPrompts(document)).toEqual([]);
+});
+
+it("does not label a wide QR panel below the CAPTCHA image grid", () => {
+  document.body.innerHTML = `
+    <main>
+      <section role="dialog">
+        <p>Bitte wählen Sie alle Bilder aus, die der Beschreibung entsprechen</p>
+        <canvas id="prompt"></canvas>
+        <div id="grid">${'<img class="tile" src="tile.png">'.repeat(9)}</div>
+      </section>
+      <section id="qr-panel">
+        <img id="qr" src="qr.png">
+        <div id="qr-background" style="background-image:url(qr-help.png)"></div>
+      </section>
+    </main>`;
+  const prompt = document.querySelector("#prompt");
+  prompt.getBoundingClientRect = () => ({ ...rect(640, 86), top: 80, bottom: 166 });
+  document.querySelectorAll(".tile").forEach((tile, index) => {
+    const top = 180 + Math.floor(index / 3) * 200;
+    tile.getBoundingClientRect = () => ({ left: 20, top, right: 220, bottom: top + 190, width: 200, height: 190 });
+  });
+  document.querySelector("#qr").getBoundingClientRect = () => ({
+    left: 280,
+    top: 1000,
+    right: 390,
+    bottom: 1110,
+    width: 110,
+    height: 110,
+  });
+  const qrBackground = document.querySelector("#qr-background");
+  qrBackground.getBoundingClientRect = () => ({
+    left: 410,
+    top: 1000,
+    right: 660,
+    bottom: 1050,
+    width: 250,
+    height: 50,
+  });
+
+  expect(findCaptchaPrompts(document)).toEqual([prompt]);
 });
