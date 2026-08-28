@@ -8,6 +8,7 @@ import { createRootRegistry } from "./rootRegistry.js";
 import { createGraphicsController } from "./graphicsController.js";
 import { isCaptchaPrompt } from "./captchaPrompt.js";
 import { findChildFrameRect } from "./frameGeometry.js";
+import { createRegionSelection } from "./regionSelection.js";
 import { createOcrOverlay } from "./ocrOverlay.js";
 import { createCoveragePanel } from "./coveragePanel.js";
 import { createUnitStore } from "./unitStore.js";
@@ -36,6 +37,7 @@ let mutationWork;
 let graphics = null;
 let ocrOverlay = null;
 let coveragePanel = null;
+let regionSelection = null;
 // graphicId -> element, so a retry from the panel knows what to re-read.
 const graphicElements = new Map();
 // Which non-body text to collect. Replaced from settings once they are known.
@@ -260,6 +262,71 @@ async function recognizeGraphic(element, graphicId, { mode } = {}) {
   }
 }
 
+async function recognizeSelectedRegion(rect, anchor) {
+  const graphicId = "manual-region";
+  graphicElements.set(graphicId, anchor);
+  coverageStore.ocrStarted(graphicId);
+  // Removing a fixed overlay and capturing in the same event turn can bake the
+  // overlay into Chrome's screenshot. Wait for one actual paint first.
+  const nextFrame = globalThis.requestAnimationFrame || ((callback) => setTimeout(callback, 0));
+  await new Promise((resolve) => nextFrame(resolve));
+  try {
+    const response = await browser.runtime.sendMessage({
+      type: MSG.OCR_RECOGNIZE,
+      payload: {
+        source: {
+          kind: "region",
+          rect,
+          devicePixelRatio: globalThis.devicePixelRatio || 1,
+        },
+        sourceLang: translationOptions.sourceLang,
+        targetLang: translationOptions.targetLang,
+        providerId: translationOptions.providerId,
+        // A manually selected strip is intentionally treated like the noisy
+        // CAPTCHA prompt: local cleanup plus Tesseract single-line attempts.
+        mode: "captchaPrompt",
+      },
+    });
+    if (!response?.ok) {
+      coverageStore.ocrFailed(graphicId, String(response?.error || "OCR failed"));
+      coveragePanel?.render();
+      return;
+    }
+    const blocks = response.blocks || [];
+    ocrOverlay?.show(anchor, blocks, {
+      imageWidth: response.imageWidth,
+      imageHeight: response.imageHeight,
+      retry: () => startRegionOcr(),
+    });
+    const translated = blocks.map((block) => block.translatedText).filter(Boolean);
+    if (translated.length) coverageStore.ocrSucceeded(graphicId, translated.join(" "));
+    else coverageStore.ocrFailed(graphicId, "no readable text found");
+    coveragePanel?.render();
+  } catch (error) {
+    coverageStore.ocrFailed(graphicId, String(error?.message || error));
+    coveragePanel?.render();
+  }
+}
+
+function startRegionOcr(options = {}) {
+  translationOptions = {
+    ...translationOptions,
+    sourceLang: resolveSourceLang(options.sourceLang || translationOptions.sourceLang),
+    targetLang: options.targetLang || translationOptions.targetLang,
+    providerId: options.providerId || translationOptions.providerId,
+  };
+  ensureGraphicsUi();
+  ocrOverlay?.close();
+  if (!regionSelection) {
+    regionSelection = createRegionSelection({
+      document,
+      label: browser.i18n.getMessage("regionSelectHint") || "Select image text · Esc to cancel",
+      onSelect: ({ rect, anchor }) => recognizeSelectedRegion(rect, anchor),
+    });
+  }
+  regionSelection.start();
+}
+
 function ensureGraphicsUi() {
   if (graphics) {
     graphics.scan(document);
@@ -394,6 +461,10 @@ browser.runtime.onMessage.addListener(async (msg) => {
   if (msg.type === MSG.TRIGGER_TRANSLATE) {
     // Return the in-flight run instead of clearing its DOM half way through.
     await translatePage(msg.payload);
+    return { ok: true };
+  }
+  if (msg.type === MSG.START_REGION_OCR) {
+    startRegionOcr(msg.payload);
     return { ok: true };
   }
   if (msg.type === MSG.SET_DISPLAY_MODE) {

@@ -159,11 +159,22 @@ browser.runtime.onMessage.addListener((msg, sender) => {
 // The popup's Translate button shows the same ⌥A kbd.
 if (browser.commands?.onCommand) {
   browser.commands.onCommand.addListener(async (command) => {
-    if (command !== "translate-page") return;
+    if (!["translate-page", "read-image-region"].includes(command)) return;
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id == null) return;
       const settings = await loadSettings();
+      if (command === "read-image-region") {
+        await browser.tabs.sendMessage(tab.id, {
+          type: MSG.START_REGION_OCR,
+          payload: {
+            sourceLang: settings.sourceLang,
+            targetLang: settings.targetLang,
+            providerId: settings.defaultProviderId,
+          },
+        }, { frameId: 0 });
+        return;
+      }
       // Carry the saved mode explicitly so a fresh document cannot render with
       // a stale per-frame mode while its own settings bootstrap is still racing.
       await sendToAllFrames(tab.id, {

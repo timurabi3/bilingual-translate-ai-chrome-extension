@@ -33,9 +33,34 @@ export async function ensureOffscreen() {
   return creating;
 }
 
+export async function sendWhenOffscreenReady(
+  sendMessage,
+  message,
+  {
+    attempts = 50,
+    delayMs = 100,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = {}
+) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await sendMessage(message);
+    } catch (error) {
+      lastError = error;
+      if (!/receiving end does not exist/i.test(String(error?.message || error))) throw error;
+      if (attempt + 1 < attempts) await sleep(delayMs);
+    }
+  }
+  throw lastError;
+}
+
 export async function askOffscreen(type, payload) {
   await ensureOffscreen();
-  const res = await browser.runtime.sendMessage({ type, payload });
+  const res = await sendWhenOffscreenReady(
+    (message) => browser.runtime.sendMessage(message),
+    { type, payload }
+  );
   if (!res) throw new Error("on-device: no response from offscreen document");
   if (!res.ok) throw new Error(res.error || "on-device: unknown error");
   return res;

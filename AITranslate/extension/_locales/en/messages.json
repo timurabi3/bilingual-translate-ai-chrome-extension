@@ -3,8 +3,11 @@
   "extDescription": { "message": "Free, open-source bilingual inline page translation. On-device by default, or bring your own API key for any provider." },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "Translate the current page" },
+  "cmdReadRegion": { "message": "Read and translate a selected image region" },
 
   "popupTranslate": { "message": "Translate" },
+  "popupReadRegion": { "message": "Read CAPTCHA / image text" },
+  "regionSelectHint": { "message": "Select the image text · Esc to cancel" },
   "popupSource": { "message": "From" },
   "popupTarget": { "message": "To" },
   "popupProvider": { "message": "Provider" },

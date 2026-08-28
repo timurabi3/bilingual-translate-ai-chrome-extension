@@ -3,8 +3,11 @@
   "extDescription": { "message": "Kostenlose Open-Source-Erweiterung für zweisprachige Inline-Übersetzung von Webseiten. Standardmäßig auf dem Gerät, oder verwenden Sie Ihren eigenen API-Schlüssel für einen beliebigen Anbieter." },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "Die aktuelle Seite übersetzen" },
+  "cmdReadRegion": { "message": "Ausgewählten Bildbereich lesen und übersetzen" },
 
   "popupTranslate": { "message": "Übersetzen" },
+  "popupReadRegion": { "message": "CAPTCHA / Bildtext lesen" },
+  "regionSelectHint": { "message": "Bildtext markieren · Esc zum Abbrechen" },
   "popupSource": { "message": "Von" },
   "popupTarget": { "message": "Nach" },
   "popupProvider": { "message": "Anbieter" },

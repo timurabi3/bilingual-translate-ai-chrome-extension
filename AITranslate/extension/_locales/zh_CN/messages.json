@@ -3,8 +3,11 @@
   "extDescription": { "message": "免费的开源双语网页内嵌翻译工具。默认使用设备端翻译，也可使用您自己的 API 密钥接入任意服务商。" },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "翻译当前页面" },
+  "cmdReadRegion": { "message": "读取并翻译选定的图片区域" },
 
   "popupTranslate": { "message": "翻译" },
+  "popupReadRegion": { "message": "读取验证码 / 图片文字" },
+  "regionSelectHint": { "message": "框选图片文字 · Esc 取消" },
   "popupSource": { "message": "从" },
   "popupTarget": { "message": "到" },
   "popupProvider": { "message": "服务商" },

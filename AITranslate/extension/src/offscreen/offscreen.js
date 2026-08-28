@@ -3,7 +3,10 @@
 // from Translator, and Tesseract needs DOM canvas plus its own workers), so
 // both are delegated here and answered over runtime messaging.
 import { createWorker } from "tesseract.js";
+import * as ort from "onnxruntime-web/wasm";
 import { MSG } from "../common/messages.js";
+import { recognizeCaptchaFallback } from "../ocr/captchaFallback.js";
+import { createPaddleEngine } from "../ocr/paddleEngine.js";
 import { createTesseractEngine } from "../ocr/tesseractEngine.js";
 
 const translators = new Map(); // `${src}|${tgt}` -> Translator
@@ -80,10 +83,15 @@ async function handleTranslate(payload) {
   }
 }
 
-// OCR runs entirely from bundled assets: no image and no model ever leaves the
-// machine, and the extension CSP forbids remote script or wasm outright.
+// OCR execution and selected pixels stay local. Tesseract and both WASM
+// runtimes and verified PaddleOCR weights are bundled. The heavier model is
+// loaded only when a severely distorted Chinese prompt defeats Tesseract.
 const ocrEngine = createTesseractEngine({
   createWorker,
+  runtimeUrl: (path) => browser.runtime.getURL(path),
+});
+const paddleEngine = createPaddleEngine({
+  ort,
   runtimeUrl: (path) => browser.runtime.getURL(path),
 });
 
@@ -194,6 +202,51 @@ async function prepareCaptchaPrompt(dataUrl) {
   return { image: output.toDataURL("image/png"), width: output.width, height: output.height };
 }
 
+// PaddleOCR performs better on the original strokes than on a hard binary
+// threshold. Suppress the single-pixel texture, keep grayscale stroke weight,
+// then provide a wide high-resolution line to its detector/recognizer.
+async function preparePaddleCaptchaPrompt(dataUrl) {
+  const blob = await (await fetch(dataUrl)).blob();
+  const bitmap = await createImageBitmap(blob);
+  const normalizedWidth = Math.min(bitmap.width, 800);
+  const normalizedHeight = Math.max(1, Math.round(bitmap.height * (normalizedWidth / bitmap.width)));
+  const base = document.createElement("canvas");
+  base.width = normalizedWidth;
+  base.height = normalizedHeight;
+  const context = base.getContext("2d", { willReadFrequently: true });
+  context.filter = `blur(${Math.max(1, normalizedWidth / 320)}px)`;
+  context.drawImage(bitmap, 0, 0, normalizedWidth, normalizedHeight);
+  bitmap.close();
+
+  const imageData = context.getImageData(0, 0, normalizedWidth, normalizedHeight);
+  for (let channel = 0; channel < imageData.data.length; channel += 4) {
+    const gray = Math.round(
+      imageData.data[channel] * 0.299
+      + imageData.data[channel + 1] * 0.587
+      + imageData.data[channel + 2] * 0.114
+    );
+    imageData.data[channel] = gray;
+    imageData.data[channel + 1] = gray;
+    imageData.data[channel + 2] = gray;
+    imageData.data[channel + 3] = 255;
+  }
+  context.filter = "none";
+  context.putImageData(imageData, 0, 0);
+
+  const output = document.createElement("canvas");
+  output.height = 48;
+  output.width = Math.max(1, Math.ceil((normalizedWidth / normalizedHeight) * output.height));
+  const outputContext = output.getContext("2d");
+  outputContext.imageSmoothingEnabled = true;
+  outputContext.imageSmoothingQuality = "high";
+  outputContext.drawImage(base, 0, 0, output.width, output.height);
+  return {
+    pixels: outputContext.getImageData(0, 0, output.width, output.height).data,
+    width: output.width,
+    height: output.height,
+  };
+}
+
 function ocrScore(blocks) {
   return blocks.reduce((score, block) => {
     const cjk = (block.text.match(/[\u3400-\u9fff]/g) || []).length;
@@ -243,6 +296,20 @@ async function handleOcr(payload) {
       const best = candidates.sort((left, right) => ocrScore(right.blocks) - ocrScore(left.blocks))[0];
       blocks = best.blocks;
       prepared = best.prepared;
+      let paddlePrepared = null;
+      const fallback = await recognizeCaptchaFallback({
+        blocks,
+        paddleRecognize: async () => {
+          paddlePrepared = await preparePaddleCaptchaPrompt(original.image);
+          return paddleEngine.recognize(paddlePrepared);
+        },
+      });
+      if (fallback.usedPaddle) {
+        blocks = fallback.blocks;
+        // Paddle's boxes belong to its grayscale/upscaled canvas rather than
+        // the Tesseract candidate image.
+        prepared = paddlePrepared;
+      }
     } else {
       blocks = await ocrEngine.recognize(prepared.image, { language: payload.language });
     }

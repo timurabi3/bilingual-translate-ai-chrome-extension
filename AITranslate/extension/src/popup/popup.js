@@ -266,6 +266,23 @@ async function init() {
     }
   };
 
+  document.getElementById("read-region").onclick = async () => {
+    await persist();
+    try {
+      await sendToActiveTab({
+        type: MSG.START_REGION_OCR,
+        payload: {
+          sourceLang: sourceSel.value,
+          targetLang: targetSel.value,
+          providerId: provSel.value,
+        },
+      });
+      window.close();
+    } catch {
+      status("Can't reach this page. Browser pages (chrome://…) and not-yet-loaded tabs can't be read.");
+    }
+  };
+
   document.querySelectorAll(".modes button").forEach((btn) => {
     btn.onclick = async () => {
       setActiveMode(btn.dataset.mode);

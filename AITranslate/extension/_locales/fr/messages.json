@@ -3,8 +3,11 @@
   "extDescription": { "message": "Traduction bilingue de pages, gratuite et open source, directement dans la page. Traduction sur l'appareil par défaut, ou utilisez votre propre clé API avec le fournisseur de votre choix." },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "Traduire la page actuelle" },
+  "cmdReadRegion": { "message": "Lire et traduire une zone d’image sélectionnée" },
 
   "popupTranslate": { "message": "Traduire" },
+  "popupReadRegion": { "message": "Lire CAPTCHA / texte d’image" },
+  "regionSelectHint": { "message": "Sélectionnez le texte de l’image · Échap pour annuler" },
   "popupSource": { "message": "De" },
   "popupTarget": { "message": "Vers" },
   "popupProvider": { "message": "Fournisseur" },

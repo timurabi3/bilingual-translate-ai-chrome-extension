@@ -70,3 +70,19 @@ it("closes and removes every label", () => {
   expect(document.querySelectorAll("[data-xlate-ocr-label]")).toHaveLength(0);
   overlay.dispose();
 });
+
+it("uses a region-specific retry action when one is supplied", () => {
+  document.body.innerHTML = `<div id="region"></div>`;
+  const source = document.querySelector("#region");
+  source.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 80 });
+  const defaultRetry = vi.fn();
+  const regionRetry = vi.fn();
+  const overlay = createOcrOverlay({ document, onRetry: defaultRetry });
+  overlay.show(source, [], { imageWidth: 200, imageHeight: 80, retry: regionRetry });
+
+  document.querySelector("[data-xlate-ocr-retry]").click();
+
+  expect(regionRetry).toHaveBeenCalledTimes(1);
+  expect(defaultRetry).not.toHaveBeenCalled();
+  overlay.dispose();
+});

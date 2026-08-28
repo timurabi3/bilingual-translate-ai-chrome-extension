@@ -64,9 +64,9 @@ export function createOcrOverlay({ document, onRetry }) {
     popover.style.top = `${rect.bottom + 8}px`;
   }
 
-  function show(source, blocks, { imageWidth, imageHeight } = {}) {
+  function show(source, blocks, { imageWidth, imageHeight, retry } = {}) {
     close();
-    current = { source, blocks, imageWidth, imageHeight };
+    current = { source, blocks, imageWidth, imageHeight, retry };
 
     popover = document.createElement("div");
     popover.dataset.xlateOcrPopover = "1";
@@ -123,12 +123,13 @@ export function createOcrOverlay({ document, onRetry }) {
     };
     actions.appendChild(toggle);
 
-    if (onRetry) {
+    const retryAction = retry || (onRetry ? () => onRetry(source) : null);
+    if (retryAction) {
       const retry = document.createElement("button");
       retry.type = "button";
       retry.dataset.xlateOcrRetry = "1";
       retry.textContent = "Retry";
-      retry.onclick = () => onRetry(source);
+      retry.onclick = retryAction;
       actions.appendChild(retry);
     }
 

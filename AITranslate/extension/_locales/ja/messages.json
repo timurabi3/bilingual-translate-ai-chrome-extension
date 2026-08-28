@@ -3,8 +3,11 @@
   "extDescription": { "message": "無料のオープンソース・バイリンガルページ内翻訳。デフォルトはオンデバイス翻訳、または好みのプロバイダーの API キーを使用できます。" },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "現在のページを翻訳" },
+  "cmdReadRegion": { "message": "選択した画像領域を読み取り翻訳" },
 
   "popupTranslate": { "message": "翻訳" },
+  "popupReadRegion": { "message": "CAPTCHA / 画像テキストを読む" },
+  "regionSelectHint": { "message": "画像テキストを選択 · Esc でキャンセル" },
   "popupSource": { "message": "翻訳元" },
   "popupTarget": { "message": "翻訳先" },
   "popupProvider": { "message": "プロバイダー" },

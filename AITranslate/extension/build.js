@@ -2,6 +2,7 @@
 // modules), then copies static assets (HTML, CSS, manifest) and rewrites manifest
 // paths. Run with --target=chrome (default) or --target=safari.
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -73,6 +74,38 @@ for (const f of fs.readdirSync("icons")) {
 // Tesseract's worker, WASM cores and trained data ship inside the extension.
 // Loading any of them from a CDN would break the privacy promise, and the
 // Manifest V3 CSP forbids remote code from executing at all.
+const PADDLE_CACHE = "node_modules/.cache/aitranslate-paddle";
+const PADDLE_DOWNLOADS = [
+  {
+    name: "PP-OCRv6_rec_small.onnx",
+    url: "https://huggingface.co/DjB314/RapidOCR/resolve/main/v3.9.2/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+    sha256: "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+  },
+  {
+    name: "ppocrv6_dict.txt",
+    url: "https://huggingface.co/DjB314/RapidOCR/resolve/main/v3.9.2/paddle/PP-OCRv6/rec/PP-OCRv6_rec_small/ppocrv6_dict.txt",
+    sha256: "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
+  },
+];
+
+function fileSha256(file) {
+  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+fs.mkdirSync(PADDLE_CACHE, { recursive: true });
+for (const asset of PADDLE_DOWNLOADS) {
+  const cached = path.join(PADDLE_CACHE, asset.name);
+  if (!fs.existsSync(cached) || fileSha256(cached) !== asset.sha256) {
+    console.log(`Downloading verified PaddleOCR asset ${asset.name}...`);
+    const response = await fetch(asset.url, { signal: AbortSignal.timeout(120_000) });
+    if (!response.ok) throw new Error(`PaddleOCR asset download failed (${response.status}): ${asset.name}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    if (digest !== asset.sha256) throw new Error(`PaddleOCR asset checksum mismatch: ${asset.name}`);
+    fs.writeFileSync(cached, bytes);
+  }
+}
+
 const OCR_ASSETS = [
   ["node_modules/tesseract.js/dist/worker.min.js", "ocr/worker.min.js"],
   ["node_modules/tesseract.js-core/tesseract-core.wasm.js", "ocr/core/tesseract-core.wasm.js"],
@@ -107,6 +140,16 @@ const OCR_ASSETS = [
     "node_modules/@tesseract.js-data/chi_tra_vert/4.0.0_best_int/chi_tra_vert.traineddata.gz",
     "ocr/lang/chi_tra_vert.traineddata.gz",
   ],
+  [
+    "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+    "ocr/paddle/ort-wasm-simd-threaded.wasm",
+  ],
+  [
+    "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+    "ocr/paddle/ort-wasm-simd-threaded.mjs",
+  ],
+  [path.join(PADDLE_CACHE, "PP-OCRv6_rec_small.onnx"), "ocr/paddle/PP-OCRv6_rec_small.onnx"],
+  [path.join(PADDLE_CACHE, "ppocrv6_dict.txt"), "ocr/paddle/ppocrv6_dict.txt"],
 ];
 
 for (const [source, relativeDestination] of OCR_ASSETS) {

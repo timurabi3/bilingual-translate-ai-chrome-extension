@@ -38,6 +38,15 @@ below).** One codebase — the build injects a `browser → chrome` shim so both
   control, including prompts inside nested cross-origin frames. It translates
   only the instruction strip after a user click and never selects challenge
   tiles or submits the form.
+- If a CAPTCHA or other image surface cannot be detected automatically, choose
+  `Read CAPTCHA / image text` in the popup (or press `Alt+Shift+A`) and drag a
+  rectangle around the instruction text. The extension captures only that
+  visible region, removes its selection UI before OCR, and shows the source and
+  translation in the same read-only popover.
+- Noisy Chinese instruction strips first use the lightweight bundled Tesseract
+  path. Below its confidence floor, a bundled PP-OCRv6 line recognizer runs via
+  ONNX Runtime Web. The build verifies the Apache-2.0 model and dictionary by
+  SHA-256 before packaging them; CAPTCHA pixels never leave the browser.
 - Closed shadow roots and inaccessible frame/canvas surfaces are reported as
   explicit unsupported cases. Low-confidence OCR is filtered out and reported as
   retryable `no readable text found`/OCR failure rather than as structural
@@ -103,8 +112,8 @@ and drives an actual translation.
 
 ## Tests
 `npm test` runs the Vitest suite (adapters, segmentation, dispatch, injection,
-domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 236
-tests across 37 files). The pure logic is unit-tested without a browser;
+domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 246
+tests across 41 files). The pure logic is unit-tested without a browser;
 injection/observers and the end-to-end flow are verified against real Chrome via
 `e2e/chrome-e2e.mjs`. The Safari bundle build is verified with
 `npm run build:safari`; native Safari runtime loading is not part of this release

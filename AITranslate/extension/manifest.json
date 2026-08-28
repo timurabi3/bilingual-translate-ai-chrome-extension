@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": ["storage", "offscreen", "webNavigation"],
@@ -34,6 +34,10 @@
     "translate-page": {
       "suggested_key": { "default": "Alt+A", "mac": "Alt+A" },
       "description": "__MSG_cmdTranslate__"
+    },
+    "read-image-region": {
+      "suggested_key": { "default": "Alt+Shift+A", "mac": "Alt+Shift+A" },
+      "description": "__MSG_cmdReadRegion__"
     }
   },
   "content_scripts": [

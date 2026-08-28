@@ -235,13 +235,14 @@ async function measurePopupControls(context, extId) {
   });
   const started = performance.now();
   await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
-  await popup.waitForFunction(() => document.querySelectorAll("#source option").length >= 195 && document.querySelectorAll("#target option").length >= 194 && document.querySelector("#translate")?.onclick);
+  await popup.waitForFunction(() => document.querySelectorAll("#source option").length >= 195 && document.querySelectorAll("#target option").length >= 194 && document.querySelector("#translate")?.onclick && document.querySelector("#read-region")?.onclick);
   const controlsReadyMs = performance.now() - started;
   await popup.waitForTimeout(30);
-  const result = await popup.evaluate(() => ({ capability: window.__e2eCapability, sourceOptionCount: document.querySelectorAll("#source option").length, targetOptionCount: document.querySelectorAll("#target option").length }));
+  const result = await popup.evaluate(() => ({ capability: window.__e2eCapability, sourceOptionCount: document.querySelectorAll("#source option").length, targetOptionCount: document.querySelectorAll("#target option").length, regionReaderLabel: document.querySelector("#read-region")?.textContent?.trim() }));
   await popup.close();
   assert.ok(result.sourceOptionCount >= 195, `source languages missing: ${result.sourceOptionCount}`);
   assert.ok(result.targetOptionCount >= 194, `target languages missing: ${result.targetOptionCount}`);
+  assert.match(result.regionReaderLabel, /CAPTCHA|image text/i, `manual region OCR control missing: ${JSON.stringify(result)}`);
   return { controlsReadyMs, capability: result.capability };
 }
 async function mainProfilePopupReadiness(context, extId) {
@@ -469,8 +470,35 @@ async function captchaReaderChecks(context, worker) {
   assert.match(result.original, /[\u3400-\u9fff]/u, `CAPTCHA OCR returned no Chinese text: ${JSON.stringify(result)}`);
   assert.ok(result.translated.startsWith("DE:"), `CAPTCHA OCR result was not translated: ${JSON.stringify(result)}`);
   assert.deepEqual(result.actions, { tileClicks: 0, submitClicks: 0 }, `CAPTCHA reader interacted with challenge controls: ${JSON.stringify(result)}`);
+
+  await challengeFrame.locator("[data-xlate-ocr-close]").click();
+  const manualStart = await worker.evaluate(async ({ tabId }) => {
+    return chrome.tabs.sendMessage(tabId, {
+      type: "START_REGION_OCR",
+      payload: { sourceLang: "zh-CN", targetLang: "de", providerId: "e2e-local" },
+    }, { frameId: 0 });
+  }, { tabId: tab.id });
+  assert.ok(manualStart?.ok, `manual region OCR did not start: ${JSON.stringify(manualStart)}`);
+  await page.waitForSelector("[data-xlate-region-layer]", { state: "visible" });
+  const promptBox = await challengeFrame.locator("#captcha-prompt").boundingBox();
+  assert.ok(promptBox?.width > 200 && promptBox?.height > 20, `CAPTCHA prompt box unavailable: ${JSON.stringify(promptBox)}`);
+  await page.mouse.move(promptBox.x + 3, promptBox.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(promptBox.x + promptBox.width - 3, promptBox.y + promptBox.height - 3, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForSelector("[data-xlate-ocr-popover]", { timeout: 240000 });
+  const manual = await page.evaluate(() => ({
+    original: document.querySelector(".xlate-ocr-original")?.textContent || "",
+    translated: document.querySelector(".xlate-ocr-translated")?.textContent || "",
+    selectionStillVisible: Boolean(document.querySelector("[data-xlate-region-layer]")),
+  }));
+  manual.actions = await challengeFrame.evaluate(() => window.__captchaActions);
+  assert.match(manual.original, /[\u3400-\u9fff]/u, `manual region OCR returned no Chinese text: ${JSON.stringify(manual)}`);
+  assert.ok(manual.translated.startsWith("DE:"), `manual region OCR was not translated: ${JSON.stringify(manual)}`);
+  assert.equal(manual.selectionStillVisible, false, `manual selection was baked into the screenshot: ${JSON.stringify(manual)}`);
+  assert.deepEqual(manual.actions, { tileClicks: 0, submitClicks: 0 }, `manual region OCR interacted with challenge controls: ${JSON.stringify(manual)}`);
   await page.close();
-  return { ...result, coverage };
+  return { automatic: result, manual, coverage };
 }
 
 let context; let serverStarted = false; let frameServerStarted = false;
