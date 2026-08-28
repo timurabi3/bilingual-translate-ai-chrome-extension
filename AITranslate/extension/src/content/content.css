@@ -73,6 +73,13 @@
   opacity: 1;
 }
 
+[data-xlate-ocr-button][data-xlate-captcha-reader] {
+  width: 136px;
+  padding: 0 8px;
+  border-color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+}
+
 [data-xlate-ocr-button][disabled] {
   display: none;
 }

@@ -125,10 +125,127 @@ async function prepareImage(dataUrl, rect, devicePixelRatio = 1) {
   return { image: canvas.toDataURL("image/png"), width, height };
 }
 
+function otsuThreshold(values) {
+  const histogram = new Uint32Array(256);
+  for (const value of values) histogram[value] += 1;
+  let sum = 0;
+  for (let index = 0; index < 256; index += 1) sum += index * histogram[index];
+  let backgroundWeight = 0;
+  let backgroundSum = 0;
+  let bestVariance = -1;
+  let threshold = 127;
+  for (let index = 0; index < 256; index += 1) {
+    backgroundWeight += histogram[index];
+    if (!backgroundWeight) continue;
+    const foregroundWeight = values.length - backgroundWeight;
+    if (!foregroundWeight) break;
+    backgroundSum += index * histogram[index];
+    const backgroundMean = backgroundSum / backgroundWeight;
+    const foregroundMean = (sum - backgroundSum) / foregroundWeight;
+    const variance = backgroundWeight * foregroundWeight * (backgroundMean - foregroundMean) ** 2;
+    if (variance > bestVariance) {
+      bestVariance = variance;
+      threshold = index;
+    }
+  }
+  return threshold;
+}
+
+// Noisy CAPTCHA prompts deliberately hide glyph strokes among single-pixel
+// texture. Normalize to a predictable width, blur away that texture, then use
+// an adaptive histogram threshold and upscale for the bundled OCR model.
+async function prepareCaptchaPrompt(dataUrl) {
+  const blob = await (await fetch(dataUrl)).blob();
+  const bitmap = await createImageBitmap(blob);
+  const normalizedWidth = Math.min(bitmap.width, 800);
+  const normalizedHeight = Math.max(1, Math.round(bitmap.height * (normalizedWidth / bitmap.width)));
+  const base = document.createElement("canvas");
+  base.width = normalizedWidth;
+  base.height = normalizedHeight;
+  const context = base.getContext("2d", { willReadFrequently: true });
+  context.filter = `blur(${Math.max(2, normalizedWidth / 160)}px)`;
+  context.drawImage(bitmap, 0, 0, normalizedWidth, normalizedHeight);
+  bitmap.close();
+
+  const imageData = context.getImageData(0, 0, normalizedWidth, normalizedHeight);
+  const green = new Uint8Array(normalizedWidth * normalizedHeight);
+  for (let pixel = 0, channel = 0; pixel < green.length; pixel += 1, channel += 4) {
+    green[pixel] = imageData.data[channel + 1];
+  }
+  const threshold = otsuThreshold(green);
+  for (let pixel = 0, channel = 0; pixel < green.length; pixel += 1, channel += 4) {
+    const value = green[pixel] <= threshold ? 0 : 255;
+    imageData.data[channel] = value;
+    imageData.data[channel + 1] = value;
+    imageData.data[channel + 2] = value;
+    imageData.data[channel + 3] = 255;
+  }
+  context.filter = "none";
+  context.putImageData(imageData, 0, 0);
+
+  const scale = normalizedWidth < 1000 ? 3 : 2;
+  const output = document.createElement("canvas");
+  output.width = normalizedWidth * scale;
+  output.height = normalizedHeight * scale;
+  const outputContext = output.getContext("2d");
+  outputContext.imageSmoothingEnabled = true;
+  outputContext.imageSmoothingQuality = "high";
+  outputContext.drawImage(base, 0, 0, output.width, output.height);
+  return { image: output.toDataURL("image/png"), width: output.width, height: output.height };
+}
+
+function ocrScore(blocks) {
+  return blocks.reduce((score, block) => {
+    const cjk = (block.text.match(/[\u3400-\u9fff]/g) || []).length;
+    // This mode is entered for a Chinese challenge prompt. A low-confidence
+    // Han line is more useful than a confidently hallucinated punctuation or
+    // digit fragment, while confidence still decides between Han candidates.
+    return score + cjk * 10 + block.confidence * Math.max(1, cjk);
+  }, 0);
+}
+
 async function handleOcr(payload) {
   try {
-    const prepared = await prepareImage(payload.image, payload.crop, payload.devicePixelRatio);
-    const blocks = await ocrEngine.recognize(prepared.image, { language: payload.language });
+    let prepared = await prepareImage(payload.image, payload.crop, payload.devicePixelRatio);
+    let blocks;
+    if (payload.mode === "captchaPrompt") {
+      const original = prepared;
+      const enhanced = await prepareCaptchaPrompt(original.image);
+      const attempts = await Promise.all([
+        ocrEngine.recognize(enhanced.image, {
+          language: payload.language,
+          // CAPTCHA texture often drives Tesseract's aggregate block score to
+          // zero even when the single-line text is usable. Keep it visible as
+          // 0% so the person can judge it instead of silently dropping it.
+          minConfidence: 0,
+          pageSegMode: 7,
+        }),
+        ocrEngine.recognize(enhanced.image, {
+          language: payload.language,
+          minConfidence: 0,
+          pageSegMode: 13,
+        }),
+        ocrEngine.recognize(original.image, {
+          language: payload.language,
+          minConfidence: 0,
+          pageSegMode: 7,
+        }),
+        ocrEngine.recognize(original.image, {
+          language: payload.language,
+          minConfidence: 0,
+          pageSegMode: 13,
+        }),
+      ]);
+      const candidates = attempts.map((candidateBlocks, index) => ({
+        blocks: candidateBlocks,
+        prepared: index < 2 ? enhanced : original,
+      }));
+      const best = candidates.sort((left, right) => ocrScore(right.blocks) - ocrScore(left.blocks))[0];
+      blocks = best.blocks;
+      prepared = best.prepared;
+    } else {
+      blocks = await ocrEngine.recognize(prepared.image, { language: payload.language });
+    }
     // Never echo the image data URL back; only normalized boxes and text.
     return { ok: true, blocks, imageWidth: prepared.width, imageHeight: prepared.height };
   } catch (e) {

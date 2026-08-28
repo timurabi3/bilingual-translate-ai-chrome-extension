@@ -6,7 +6,7 @@
 // valid for the top frame -- a subframe's rectangle means nothing there.
 export function createOcrService({ sendOffscreen, translateUnits, fetchImage, captureVisible }) {
   return {
-    async recognize({ source, sourceLang, targetLang, providerId, sender }) {
+    async recognize({ source, sourceLang, targetLang, providerId, mode, sender }) {
       let image;
       let crop = null;
 
@@ -37,6 +37,7 @@ export function createOcrService({ sendOffscreen, translateUnits, fetchImage, ca
           language: sourceLang,
           crop,
           devicePixelRatio: source.devicePixelRatio || 1,
+          mode,
         },
       });
       if (!ocr?.ok) return { ok: false, error: ocr?.error || "OCR failed" };

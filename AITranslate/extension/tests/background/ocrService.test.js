@@ -32,6 +32,25 @@ it("uses a viewport capture for canvas/region sources", async () => {
   expect(captureVisible).toHaveBeenCalledTimes(1);
 });
 
+it("forwards CAPTCHA prompt mode only to the local OCR stage", async () => {
+  const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [] }));
+  const service = createOcrService({
+    sendOffscreen,
+    translateUnits: vi.fn(async () => []),
+    fetchImage: vi.fn(),
+    captureVisible: vi.fn(async () => "data:image/png;base64,AA=="),
+  });
+
+  await service.recognize({
+    source: { kind: "region", rect: { x: 10, y: 20, width: 640, height: 86 } },
+    sourceLang: "zh-CN",
+    targetLang: "de",
+    mode: "captchaPrompt",
+  });
+
+  expect(sendOffscreen.mock.calls[0][0].payload).toMatchObject({ mode: "captchaPrompt", language: "zh-CN" });
+});
+
 it("falls back to a viewport crop when a displayed image rejects direct fetching", async () => {
   const captureVisible = vi.fn(async () => "data:image/png;base64,AA==");
   const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [], imageWidth: 200, imageHeight: 80 }));

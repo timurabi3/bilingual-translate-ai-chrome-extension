@@ -96,8 +96,16 @@ const OCR_ASSETS = [
     "ocr/lang/chi_sim.traineddata.gz",
   ],
   [
+    "node_modules/@tesseract.js-data/chi_sim_vert/4.0.0_best_int/chi_sim_vert.traineddata.gz",
+    "ocr/lang/chi_sim_vert.traineddata.gz",
+  ],
+  [
     "node_modules/@tesseract.js-data/chi_tra/4.0.0_best_int/chi_tra.traineddata.gz",
     "ocr/lang/chi_tra.traineddata.gz",
+  ],
+  [
+    "node_modules/@tesseract.js-data/chi_tra_vert/4.0.0_best_int/chi_tra_vert.traineddata.gz",
+    "ocr/lang/chi_tra_vert.traineddata.gz",
   ],
 ];
 

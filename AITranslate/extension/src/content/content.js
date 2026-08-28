@@ -6,6 +6,7 @@ import { createTranslationRunController } from "./translationRunController.js";
 import { createMutationWorkQueue } from "./mutationWorkQueue.js";
 import { createRootRegistry } from "./rootRegistry.js";
 import { createGraphicsController } from "./graphicsController.js";
+import { isCaptchaPrompt } from "./captchaPrompt.js";
 import { createOcrOverlay } from "./ocrOverlay.js";
 import { createCoveragePanel } from "./coveragePanel.js";
 import { createUnitStore } from "./unitStore.js";
@@ -205,8 +206,9 @@ async function retryFailedUnits() {
 }
 
 // Only ever called from a click on that image's own control.
-async function recognizeGraphic(element, graphicId) {
+async function recognizeGraphic(element, graphicId, { mode } = {}) {
   if (!element || !graphicId) return;
+  const effectiveMode = mode || (isCaptchaPrompt(element) ? "captchaPrompt" : undefined);
   graphicElements.set(graphicId, element);
   coverageStore.ocrStarted(graphicId);
   try {
@@ -224,6 +226,7 @@ async function recognizeGraphic(element, graphicId) {
         sourceLang: translationOptions.sourceLang,
         targetLang: translationOptions.targetLang,
         providerId: translationOptions.providerId,
+        mode: effectiveMode,
       },
     });
 

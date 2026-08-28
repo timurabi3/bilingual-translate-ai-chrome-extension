@@ -69,6 +69,33 @@ const TEST_PAGE = `<!doctype html>
 const NEXT_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Next page</title></head>
 <body><h1 id="next-heading">下一页内容</h1><p id="next-copy">这个新窗口也应该自动翻译。</p></body></html>`;
 
+const CAPTCHA_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>CAPTCHA reader</title>
+<style>
+  body{font:18px/1.4 system-ui;margin:40px;background:#181a1b;color:#eee}
+  .captcha-shell{width:680px;padding:18px;background:#242728}
+  #captcha-prompt{display:block;width:640px;height:86px}
+  #captcha-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:12px}
+  #captcha-grid button{height:150px} #captcha-submit{width:100%;height:50px;margin-top:14px}
+</style></head><body>
+  <section class="captcha-shell" role="dialog" aria-modal="true">
+    <p>请选择所有符合描述的图片</p>
+    <canvas id="captcha-prompt" width="1280" height="172"></canvas>
+    <div id="captcha-grid">${Array.from({ length: 9 }, (_, index) => `<button type="button">图片 ${index + 1}</button>`).join("")}</div>
+    <button id="captcha-submit" type="button">提交</button>
+  </section>
+  <script>
+    window.__captchaActions = { tileClicks: 0, submitClicks: 0 };
+    document.querySelectorAll('#captcha-grid button').forEach((button) => button.onclick = () => window.__captchaActions.tileClicks++);
+    document.querySelector('#captcha-submit').onclick = () => window.__captchaActions.submitClicks++;
+    const canvas = document.querySelector('#captcha-prompt'); const drawing = canvas.getContext('2d');
+    drawing.fillStyle='#d6eee1'; drawing.fillRect(0,0,canvas.width,canvas.height);
+    let seed=7331; const random=()=>((seed=(seed*48271)%2147483647)/2147483647);
+    for(let i=0;i<24000;i++){const shade=145+Math.floor(random()*90);drawing.fillStyle='rgb('+shade+','+Math.min(255,shade+18)+','+shade+')';drawing.fillRect(Math.floor(random()*1280),Math.floor(random()*172),2,2)}
+    drawing.fillStyle='#48695a'; drawing.font='600 64px "PingFang SC", "Noto Sans CJK SC", sans-serif'; drawing.textBaseline='middle';
+    drawing.fillText('请选择3个自动售货机',100,92);
+  </script>
+</body></html>`;
+
 const server = http.createServer((req, res) => {
   if (req.url === "/v1/chat/completions" && req.method === "POST") {
     const chunks = [];
@@ -92,6 +119,9 @@ const server = http.createServer((req, res) => {
   }
   if (req.url === "/next") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(NEXT_PAGE); return;
+  }
+  if (req.url === "/captcha") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(CAPTCHA_PAGE); return;
   }
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(TEST_PAGE);
 });
@@ -376,6 +406,42 @@ async function ocrChecks(page, worker, tabId, { retranslateAfterFirstOcr }) {
   return { imageRows, imageMatch, imageSnapshot, firstImageOcrHistory, retranslationSnapshot, canvasRows, canvasMatch, snapshot: canvasSnapshot };
 }
 
+async function captchaReaderChecks(context, worker) {
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}/captcha`, { waitUntil: "domcontentloaded" });
+  const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((candidate) => candidate.url === url), `${ORIGIN}/captcha`);
+  assert.ok(tab?.id != null, "could not resolve CAPTCHA fixture tab");
+  const trigger = await fanout(worker, tab.id, "TRIGGER_TRANSLATE", {
+    sourceLang: "zh-CN",
+    targetLang: "de",
+    displayMode: "translation",
+  });
+  assert.ok(trigger.ok, `CAPTCHA fixture translation fanout failed: ${JSON.stringify(trigger)}`);
+  await page.waitForSelector("[data-xlate-captcha-reader]", { state: "visible" });
+  const before = await page.evaluate(() => ({
+    label: document.querySelector("[data-xlate-captcha-reader]")?.textContent,
+    actions: window.__captchaActions,
+  }));
+  assert.equal(before.label, "CAPTCHA lesen");
+  assert.deepEqual(before.actions, { tileClicks: 0, submitClicks: 0 });
+
+  await page.locator("[data-xlate-captcha-reader]").click();
+  await page.waitForSelector("[data-xlate-ocr-popover]", { timeout: 240000 });
+  const result = await page.evaluate(() => ({
+    original: document.querySelector(".xlate-ocr-original")?.textContent || "",
+    translated: document.querySelector(".xlate-ocr-translated")?.textContent || "",
+    confidence: document.querySelector(".xlate-ocr-confidence")?.textContent || "",
+    empty: document.querySelector(".xlate-ocr-empty")?.textContent || "",
+    actions: window.__captchaActions,
+  }));
+  const coverage = await tabCoverage(worker, tab.id);
+  assert.match(result.original, /[\u3400-\u9fff]/u, `CAPTCHA OCR returned no Chinese text: ${JSON.stringify(result)}`);
+  assert.ok(result.translated.startsWith("DE:"), `CAPTCHA OCR result was not translated: ${JSON.stringify(result)}`);
+  assert.deepEqual(result.actions, { tileClicks: 0, submitClicks: 0 }, `CAPTCHA reader interacted with challenge controls: ${JSON.stringify(result)}`);
+  await page.close();
+  return { ...result, coverage };
+}
+
 let context; let serverStarted = false;
 try {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true }); await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve)); serverStarted = true;
@@ -499,6 +565,8 @@ try {
   assert.equal(finalCoverage.queued, 0, `final runtime coverage still has queued units: ${JSON.stringify(finalCoverage)}`);
   assert.equal(finalCoverage.failed, 0, `final runtime coverage has failures: ${JSON.stringify(finalCoverage)}`);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "chrome-e2e.png"), fullPage: true });
+  const captchaReader = await captchaReaderChecks(context, worker);
+  log("CAPTCHA prompt reader:", JSON.stringify(captchaReader));
   // A same-site link that opens a new tab is a fresh document and content
   // script. The saved site rule must translate it without another popup click.
   await setSettings(worker, { ...e2eSettings, displayMode: "translation", autoTranslateDomains: ["127.0.0.1"] });
@@ -515,7 +583,7 @@ try {
   }));
   assert.equal(nextPageProof.visibleHan, false, `new-tab translation fell back to bilingual/original: ${JSON.stringify(nextPageProof)}`);
   await nextPage.close();
-  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, startupPopup, warmPopup, replacement, nextPageProof, coverage: finalCoverage }));
+  log("E2E RESULT: PASS", JSON.stringify({ coldPopup, startupPopup, warmPopup, replacement, captchaReader, nextPageProof, coverage: finalCoverage }));
 } finally {
   await context?.close().catch(() => {}); if (serverStarted) await new Promise((resolve) => server.close(resolve));
   for (let run = 0; run < 3; run += 1) fs.rmSync(`${PROFILE_DIR}-cold-${run}`, { recursive: true, force: true });

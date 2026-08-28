@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Bilingual Translate v1.1.0
+# Chrome Web Store listing — Bilingual Translate v1.1.1
 
 Copy-paste-ready text for the Chrome Web Store developer dashboard. Every
 factual claim below (permissions, providers, default provider, features) was
@@ -109,6 +109,8 @@ Other features:
     (`alt`, `title`, `aria-label`, `placeholder`), and SVG text
   - Click-to-translate Chinese text in images and canvases with locally bundled
     OCR; the result is shown in a popover, with an optional per-image overlay
+  - Read-only CAPTCHA prompt translation: a manual control reads and translates
+    the noisy instruction strip without selecting tiles or submitting the form
   - Compact history/failure panel with counts, retry controls, and explicit
     reasons for unsupported content
   - Closed shadow roots and inaccessible frame/canvas surfaces are reported as

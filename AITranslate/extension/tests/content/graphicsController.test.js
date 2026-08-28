@@ -55,6 +55,34 @@ it("never starts recognition during registration", () => {
   controller.dispose();
 });
 
+it("shows a persistent read-only control for a CAPTCHA prompt and marks its OCR mode", async () => {
+  document.body.innerHTML = `
+    <section role="dialog">
+      <p>Bitte wählen Sie alle Bilder aus, die der Beschreibung entsprechen</p>
+      <canvas id="prompt"></canvas>
+    </section>`;
+  const prompt = document.querySelector("#prompt");
+  prompt.getBoundingClientRect = () => ({
+    left: 20,
+    top: 30,
+    right: 660,
+    bottom: 116,
+    width: 640,
+    height: 86,
+  });
+  const recognize = vi.fn();
+  const controller = createGraphicsController({ document, recognize });
+  controller.scan(document);
+
+  const button = document.querySelector("[data-xlate-captcha-reader]");
+  expect(button.textContent).toBe("CAPTCHA lesen");
+  expect(button.dataset.visible).toBe("1");
+  button.click();
+  await vi.waitFor(() => expect(recognize).toHaveBeenCalled());
+  expect(recognize).toHaveBeenCalledWith(prompt, "graphic-1", { mode: "captchaPrompt" });
+  controller.dispose();
+});
+
 it("counts an eligible graphic and its control in coverage", () => {
   document.body.innerHTML = `<img id="banner" src="x.png">`;
   const image = document.querySelector("#banner");

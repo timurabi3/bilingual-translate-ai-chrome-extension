@@ -1,3 +1,5 @@
+import { findCaptchaPrompts, isCaptchaPrompt } from "./captchaPrompt.js";
+
 // Discovers images/canvases and offers one quiet control per graphic. Nothing
 // is recognized until a person asks: OCR is expensive, and scanning every image
 // on a storefront unprompted would burn CPU and provider quota for pictures
@@ -32,7 +34,9 @@ export function createGraphicsController({
 
   function position(element, button) {
     const rect = element.getBoundingClientRect();
-    button.style.left = `${rect.right - 30}px`;
+    button.style.left = button.dataset.xlateCaptchaReader
+      ? `${Math.max(8, rect.right - 142)}px`
+      : `${rect.right - 30}px`;
     button.style.top = `${rect.top + 6}px`;
   }
 
@@ -49,12 +53,29 @@ export function createGraphicsController({
     button.dataset.graphicId = graphicId;
     button.textContent = "译";
     button.title = "Translate text in this image";
-    button.onclick = (event) => {
+    button.onclick = async (event) => {
       // Both are required: the control sits over a product link, and without
       // stopPropagation the click would navigate as well as translate.
       event.preventDefault();
       event.stopPropagation();
-      recognize(element, graphicId);
+      if (!button.dataset.xlateCaptchaReader) {
+        recognize(element, graphicId);
+        return;
+      }
+      if (button.dataset.xlateOcrBusy) return;
+      button.dataset.xlateOcrBusy = "1";
+      // A canvas/CSS prompt is acquired from a viewport screenshot. Remove our
+      // own control for one paint so "CAPTCHA lesen" cannot become part of the
+      // pixels sent to OCR.
+      button.style.visibility = "hidden";
+      const nextFrame = globalThis.requestAnimationFrame || ((callback) => setTimeout(callback, 0));
+      await new Promise((resolve) => nextFrame(resolve));
+      try {
+        await recognize(element, graphicId, { mode: "captchaPrompt" });
+      } finally {
+        button.style.visibility = "";
+        delete button.dataset.xlateOcrBusy;
+      }
     };
 
     const show = () => {
@@ -63,6 +84,7 @@ export function createGraphicsController({
       button.dataset.visible = "1";
     };
     const hide = () => {
+      if (button.dataset.xlateCaptchaReader) return;
       if (!button.matches(":hover, :focus-visible")) delete button.dataset.visible;
     };
 
@@ -78,6 +100,17 @@ export function createGraphicsController({
     const updateEligibility = () => {
       const rect = element.getBoundingClientRect();
       const eligible = element.isConnected && rect.width >= minWidth && rect.height >= minHeight;
+      const captchaPrompt = eligible && isCaptchaPrompt(element);
+      if (captchaPrompt) {
+        button.dataset.xlateCaptchaReader = "1";
+        button.textContent = "CAPTCHA lesen";
+        button.title = "Nur den CAPTCHA-Aufgabentext übersetzen";
+        button.dataset.visible = "1";
+      } else {
+        delete button.dataset.xlateCaptchaReader;
+        button.textContent = "译";
+        button.title = "Translate text in this image";
+      }
       button.disabled = !eligible;
       button.tabIndex = eligible ? 0 : -1;
       if (eligible) {
@@ -92,6 +125,7 @@ export function createGraphicsController({
     };
     eligibility.set(element, updateEligibility);
     resizeObserver.observe(element);
+    intersectionObserver?.observe(element);
     updateEligibility();
   }
 
@@ -112,7 +146,9 @@ export function createGraphicsController({
   function scan(root = document) {
     pruneDisconnected();
     const scope = root.querySelectorAll ? root : document;
+    if (scope.matches?.("img,canvas")) register(scope);
     scope.querySelectorAll("img,canvas").forEach(register);
+    findCaptchaPrompts(scope).forEach(register);
   }
 
   // Graphics added after load (infinite scroll, carousels) need controls too.
@@ -120,8 +156,7 @@ export function createGraphicsController({
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
         if (node.nodeType !== 1) continue;
-        if (node.matches?.("img,canvas")) register(node);
-        node.querySelectorAll?.("img,canvas").forEach(register);
+        scan(node);
       }
     }
     pruneDisconnected();
@@ -143,7 +178,6 @@ export function createGraphicsController({
   return {
     register(element) {
       register(element);
-      intersectionObserver?.observe(element);
     },
     scan(root) {
       scan(root);
@@ -158,10 +192,7 @@ export function createGraphicsController({
       return controls.get(element)?.dataset.graphicId || null;
     },
     reposition() {
-      document.querySelectorAll("img,canvas").forEach((element) => {
-        const button = controls.get(element);
-        if (button) position(element, button);
-      });
+      for (const [element, button] of controls) position(element, button);
     },
     dispose() {
       resizeObserver.disconnect();

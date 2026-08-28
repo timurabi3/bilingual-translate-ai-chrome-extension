@@ -3,13 +3,13 @@
 // no image ever leaves the machine -- the same privacy promise as the on-device
 // translator. Only languages whose trained data ships in the build are offered.
 const OCR_CODES = new Map([
-  ["zh", "chi_sim"],
-  ["zh-CN", "chi_sim"],
-  ["zh-Hans", "chi_sim"],
-  ["zh-TW", "chi_tra"],
-  ["zh-HK", "chi_tra"],
-  ["zh-Hant", "chi_tra"],
-  ["en", "eng"],
+  ["zh", ["chi_sim", "chi_sim_vert"]],
+  ["zh-CN", ["chi_sim", "chi_sim_vert"]],
+  ["zh-Hans", ["chi_sim", "chi_sim_vert"]],
+  ["zh-TW", ["chi_tra", "chi_tra_vert"]],
+  ["zh-HK", ["chi_tra", "chi_tra_vert"]],
+  ["zh-Hant", ["chi_tra", "chi_tra_vert"]],
+  ["en", ["eng"]],
 ]);
 
 export function createTesseractEngine({ createWorker, runtimeUrl }) {
@@ -19,12 +19,13 @@ export function createTesseractEngine({ createWorker, runtimeUrl }) {
   const workers = new Map();
 
   async function workerFor(language) {
-    const code = OCR_CODES.get(language) || OCR_CODES.get(language?.split("-")[0]);
-    if (!code) throw new Error(`OCR language ${language} is not locally installed`);
-    if (!workers.has(code)) {
+    const codes = OCR_CODES.get(language) || OCR_CODES.get(language?.split("-")[0]);
+    if (!codes) throw new Error(`OCR language ${language} is not locally installed`);
+    const workerKey = codes.join("+");
+    if (!workers.has(workerKey)) {
       workers.set(
-        code,
-        createWorker(code, 1, {
+        workerKey,
+        createWorker(codes, 1, {
           workerPath: runtimeUrl("ocr/worker.min.js"),
           corePath: runtimeUrl("ocr/core"),
           langPath: runtimeUrl("ocr/lang"),
@@ -36,13 +37,17 @@ export function createTesseractEngine({ createWorker, runtimeUrl }) {
         })
       );
     }
-    return workers.get(code);
+    return workers.get(workerKey);
   }
 
   return {
-    async recognize(image, { language, minConfidence = 0.75 } = {}) {
+    async recognize(image, { language, minConfidence = 0.75, pageSegMode } = {}) {
       const worker = await workerFor(language);
-      const result = await worker.recognize(image, {}, { text: true, blocks: true });
+      const result = await worker.recognize(
+        image,
+        pageSegMode ? { tessedit_pageseg_mode: String(pageSegMode) } : {},
+        { text: true, blocks: true }
+      );
       return (result.data.blocks || [])
         .map((block) => ({
           text: String(block.text || "").trim(),
