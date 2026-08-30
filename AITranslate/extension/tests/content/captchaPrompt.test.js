@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { findCaptchaPrompts, isCaptchaPrompt } from "../../src/content/captchaPrompt.js";
+import {
+  captchaPromptLanguageHint,
+  findCaptchaPrompts,
+  isCaptchaPrompt,
+  isCaptchaPromptCandidate,
+} from "../../src/content/captchaPrompt.js";
 
 function rect(width, height) {
   return { left: 20, top: 30, right: 20 + width, bottom: 30 + height, width, height };
@@ -58,6 +63,31 @@ it("uses the surrounding challenge when the prompt itself has a CAPTCHA marker",
   expect(isCaptchaPrompt(prompt)).toBe(true);
 });
 
+it("walks past a prompt-only CAPTCHA wrapper to the outer image grid", () => {
+  document.body.innerHTML = `
+    <section role="dialog">
+      <p>Bitte wählen Sie alle Bilder aus, die der Beschreibung entsprechen</p>
+      <div class="captcha-prompt-wrapper"><img id="prompt" src="prompt.png"></div>
+      <div id="grid">${'<img class="tile" src="tile.png">'.repeat(9)}</div>
+    </section>`;
+  const prompt = document.querySelector("#prompt");
+  prompt.getBoundingClientRect = () => ({ ...rect(640, 86), top: 80, bottom: 166 });
+  document.querySelectorAll(".tile").forEach((tile, index) => {
+    const top = 180 + Math.floor(index / 3) * 200;
+    tile.getBoundingClientRect = () => ({
+      left: 20,
+      top,
+      right: 220,
+      bottom: top + 190,
+      width: 200,
+      height: 190,
+    });
+  });
+
+  expect(isCaptchaPrompt(prompt)).toBe(true);
+  expect(findCaptchaPrompts(document)).toContain(prompt);
+});
+
 it("does not label an ordinary wide product image or a generic dialog", () => {
   document.body.innerHTML = `
     <img id="product" src="product.png">
@@ -69,6 +99,40 @@ it("does not label an ordinary wide product image or a generic dialog", () => {
   expect(isCaptchaPrompt(document.querySelector("#product"))).toBe(false);
   expect(isCaptchaPrompt(document.querySelector("#dialog-banner"))).toBe(false);
   expect(findCaptchaPrompts(document)).toEqual([]);
+});
+
+it("does not treat a generic challenge-named card as a CAPTCHA instruction", () => {
+  document.body.innerHTML = `<div class="challenge-card"><img id="banner" src="banner.png"></div>`;
+  const banner = document.querySelector("#banner");
+  banner.getBoundingClientRect = () => rect(640, 86);
+
+  expect(isCaptchaPromptCandidate(banner)).toBe(false);
+  expect(isCaptchaPrompt(banner)).toBe(false);
+});
+
+it("does not treat an unrelated Chinese choice dialog as an image challenge", () => {
+  document.body.innerHTML = `
+    <section role="dialog">
+      <p>请选择付款方式</p>
+      <img id="banner" src="payment-banner.png">
+    </section>`;
+  const banner = document.querySelector("#banner");
+  banner.getBoundingClientRect = () => rect(640, 86);
+
+  expect(isCaptchaPromptCandidate(banner)).toBe(false);
+});
+
+it("infers Chinese only from challenge context rather than from CAPTCHA mode alone", () => {
+  document.body.innerHTML = `
+    <section role="dialog">
+      <p>请选择所有符合描述的图片</p>
+      <canvas id="prompt"></canvas>
+    </section>`;
+  const prompt = document.querySelector("#prompt");
+  prompt.getBoundingClientRect = () => rect(640, 86);
+
+  expect(isCaptchaPromptCandidate(prompt)).toBe(true);
+  expect(captchaPromptLanguageHint(prompt)).toBe("zh-CN");
 });
 
 it("does not label a wide QR panel below the CAPTCHA image grid", () => {

@@ -17,6 +17,11 @@ const DIALOG_SELECTOR = '[role="dialog"],[aria-modal="true"]';
 // sentences remain understandable in the original page or after translation.
 const CHALLENGE_INSTRUCTION =
   /(?:验证码|请选择|符合描述|没有新的图片|captcha|verification|select\s+all\s+(?:the\s+)?images|images?\s+that\s+match|bilder.{0,40}beschreibung|keine\s+neuen\s+bilder)/i;
+// Candidate fallback is intentionally stricter than root discovery. A class
+// such as `challenge-card` is common on ordinary pages, so an opaque-grid
+// prompt needs both a CAPTCHA-shaped container and human-readable instructions.
+const HUMAN_CHALLENGE_INSTRUCTION =
+  /(?:请选择.{0,40}(?:图片|图像)|(?:图片|图像).{0,40}符合描述|没有新的图片|select\s+all\s+(?:the\s+)?images|images?\s+that\s+match|bilder.{0,40}beschreibung|keine\s+neuen\s+bilder)/i;
 
 function elementSignal(element) {
   const attributes = [
@@ -32,27 +37,49 @@ function elementSignal(element) {
   return CHALLENGE_INSTRUCTION.test(`${attributes} ${text}`);
 }
 
-function challengeRootFor(element) {
-  const ownerDocument = element.ownerDocument;
-  const explicit = element.closest?.(CHALLENGE_MARKER_SELECTOR);
-  // A prompt image/canvas often carries an id such as `captcha-prompt` itself.
-  // That marker identifies the graphic, not a container in which the answer
-  // tiles can be found, so continue outward in that case.
-  if (
-    explicit &&
-    explicit !== element &&
-    explicit !== ownerDocument.body &&
-    explicit !== ownerDocument.documentElement
-  ) return explicit;
-  const dialog = element.closest?.(DIALOG_SELECTOR);
-  if (dialog && elementSignal(dialog)) return dialog;
+function instructionSignal(element) {
+  const accessibleText = [
+    element.getAttribute?.("aria-label"),
+    element.getAttribute?.("title"),
+    element.textContent,
+  ]
+    .filter((value) => typeof value === "string")
+    .join(" ")
+    .slice(0, 4000);
+  return HUMAN_CHALLENGE_INSTRUCTION.test(accessibleText);
+}
 
+function challengeRootsFor(element) {
+  const ownerDocument = element.ownerDocument;
+  const roots = [];
+  const seen = new Set();
+  const add = (candidate) => {
+    if (
+      !candidate ||
+      candidate === element ||
+      candidate === ownerDocument.body ||
+      candidate === ownerDocument.documentElement ||
+      seen.has(candidate)
+    ) return;
+    seen.add(candidate);
+    roots.push(candidate);
+  };
+
+  // Generated CAPTCHA markup commonly puts a marker on a prompt-only wrapper
+  // while the answer grid lives in a larger dialog. The closest marker is a
+  // useful candidate, but it must not stop the outward search: only a root
+  // that actually contains the grid can prove that this wide raster is the
+  // challenge description rather than an ordinary banner.
   let ancestor = element.parentElement;
   for (let depth = 0; ancestor && depth < 8; depth += 1, ancestor = ancestor.parentElement) {
     if (ancestor === ownerDocument.body || ancestor === ownerDocument.documentElement) break;
-    if (elementSignal(ancestor)) return ancestor;
+    if (
+      ancestor.matches?.(CHALLENGE_MARKER_SELECTOR) ||
+      (ancestor.matches?.(DIALOG_SELECTOR) && elementSignal(ancestor)) ||
+      elementSignal(ancestor)
+    ) add(ancestor);
   }
-  return null;
+  return roots;
 }
 
 function isWidePrompt(element) {
@@ -90,10 +117,36 @@ function hasImageGridBelow(prompt, challengeRoot, getStyle) {
   return false;
 }
 
-export function isCaptchaPrompt(element, getStyle = globalThis.getComputedStyle) {
+export function isCaptchaPromptCandidate(element, getStyle = globalThis.getComputedStyle) {
   if (element?.nodeType !== 1 || !isWidePrompt(element) || !hasRasterSurface(element, getStyle)) return false;
-  const challengeRoot = challengeRootFor(element);
-  return Boolean(challengeRoot && hasImageGridBelow(element, challengeRoot, getStyle));
+  const roots = challengeRootsFor(element);
+  const hasInstruction = roots.some((root) => instructionSignal(root));
+  const hasChallengeContainer = roots.some((root) =>
+    root.matches?.(`${CHALLENGE_MARKER_SELECTOR},${DIALOG_SELECTOR}`)
+  );
+  return hasInstruction && hasChallengeContainer;
+}
+
+export function captchaPromptLanguageHint(element) {
+  if (!element?.ownerDocument) return null;
+  const roots = challengeRootsFor(element);
+  const declaredLanguage = element.closest?.("[lang]")?.getAttribute("lang")
+    || roots.map((root) => root.getAttribute?.("lang")).find(Boolean);
+  if (/^zh(?:-|$)/i.test(String(declaredLanguage || ""))) return "zh-CN";
+  const visibleContext = roots.map((root) => String(root.textContent || "")).join(" ");
+  if (/[\u3400-\u9fff]/u.test(visibleContext)) return "zh-CN";
+
+  // Translation mode can temporarily leave only the translated instruction in
+  // textContent. Limit the host fallback to the Chinese commerce/challenge
+  // family instead of assuming every CAPTCHA in every language is Chinese.
+  const hostname = String(element.ownerDocument.location?.hostname || "");
+  if (/(?:^|\.)(?:taobao|tmall|alibaba|alipay|alicdn|aliyun)\./i.test(hostname)) return "zh-CN";
+  return null;
+}
+
+export function isCaptchaPrompt(element, getStyle = globalThis.getComputedStyle) {
+  if (!isCaptchaPromptCandidate(element, getStyle)) return false;
+  return challengeRootsFor(element).some((root) => hasImageGridBelow(element, root, getStyle));
 }
 
 // CSS-background prompts are invisible to an img/canvas query. Limit the more
@@ -118,8 +171,7 @@ export function findCaptchaPrompts(root = document, getStyle = globalThis.getCom
     .querySelectorAll(DIALOG_SELECTOR)
     .forEach((element) => elementSignal(element) && challengeRoots.add(element));
   for (const graphic of graphics) {
-    const challenge = challengeRootFor(graphic);
-    if (challenge) challengeRoots.add(challenge);
+    challengeRootsFor(graphic).forEach((challenge) => challengeRoots.add(challenge));
   }
 
   const candidates = new Set(graphics);

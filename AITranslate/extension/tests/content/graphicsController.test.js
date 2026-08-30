@@ -58,7 +58,7 @@ it("never starts recognition during registration", () => {
 it("shows a persistent read-only control for a CAPTCHA prompt and marks its OCR mode", async () => {
   document.body.innerHTML = `
     <section role="dialog">
-      <p>Bitte wählen Sie alle Bilder aus, die der Beschreibung entsprechen</p>
+      <p>请选择所有符合描述的图片</p>
       <canvas id="prompt"></canvas>
       <div>${'<canvas class="tile"></canvas>'.repeat(9)}</div>
     </section>`;
@@ -89,6 +89,39 @@ it("shows a persistent read-only control for a CAPTCHA prompt and marks its OCR 
   const button = document.querySelector("[data-xlate-captcha-reader]");
   expect(button.textContent).toBe("CAPTCHA lesen");
   expect(button.dataset.visible).toBe("1");
+  // The page translation can replace the accessible instruction before the
+  // person clicks; the source-script hint captured during discovery must stay.
+  document.querySelector("section > p").textContent = "Bitte wählen Sie alle Bilder aus";
+  button.click();
+  await vi.waitFor(() => expect(recognize).toHaveBeenCalled());
+  expect(recognize).toHaveBeenCalledWith(prompt, "graphic-1", {
+    mode: "captchaPrompt",
+    ocrLanguageHint: "zh-CN",
+  });
+  controller.dispose();
+});
+
+it("routes a wide challenge description through noisy-line OCR even when its grid is opaque", async () => {
+  document.body.innerHTML = `
+    <section role="dialog">
+      <p>Bitte wählen Sie alle Bilder aus, die der Beschreibung entsprechen</p>
+      <img id="prompt" src="prompt.png">
+    </section>`;
+  const prompt = document.querySelector("#prompt");
+  prompt.getBoundingClientRect = () => ({
+    left: 20,
+    top: 30,
+    right: 660,
+    bottom: 116,
+    width: 640,
+    height: 86,
+  });
+  const recognize = vi.fn();
+  const controller = createGraphicsController({ document, recognize });
+  controller.register(prompt);
+
+  const button = document.querySelector("[data-xlate-ocr-button]");
+  expect(button.textContent).toBe("译");
   button.click();
   await vi.waitFor(() => expect(recognize).toHaveBeenCalled());
   expect(recognize).toHaveBeenCalledWith(prompt, "graphic-1", { mode: "captchaPrompt" });

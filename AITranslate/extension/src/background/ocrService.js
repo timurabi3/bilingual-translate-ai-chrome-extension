@@ -5,8 +5,16 @@
 // CORS, auth). The capture path crops using viewport coordinates, so it is only
 // valid for the top frame -- a subframe's rectangle means nothing there.
 export function createOcrService({ sendOffscreen, translateUnits, fetchImage, captureVisible, resolveFrameRect }) {
+  const chineseCommerceChallenge = (url) => {
+    try {
+      return /(?:^|\.)(?:taobao|tmall|alibaba|alipay|alicdn|aliyun)\./i.test(new URL(url).hostname);
+    } catch {
+      return false;
+    }
+  };
+
   return {
-    async recognize({ source, sourceLang, targetLang, providerId, mode, sender }) {
+    async recognize({ source, sourceLang, targetLang, providerId, mode, ocrLanguageHint, sender }) {
       let image;
       let crop = null;
 
@@ -52,11 +60,22 @@ export function createOcrService({ sendOffscreen, translateUnits, fetchImage, ca
         image = await captureVisible(sender?.tab?.windowId);
       }
 
+      // Cross-origin challenge frames often omit <html lang>. Use a concrete
+      // model only when CAPTCHA detection supplied an evidence-based hint;
+      // manual region OCR and unrelated challenges must not be forced to Chinese.
+      // The downstream translator still receives the user's original `auto`.
+      const detectedLanguageHint = ocrLanguageHint
+        || (chineseCommerceChallenge(sender?.tab?.url) ? "zh-CN" : null);
+      const ocrLanguage = mode === "captchaPrompt"
+        && (!sourceLang || sourceLang === "auto")
+        && detectedLanguageHint
+        ? detectedLanguageHint
+        : sourceLang;
       const ocr = await sendOffscreen({
         type: "OD_OCR_RECOGNIZE",
         payload: {
           image,
-          language: sourceLang,
+          language: ocrLanguage,
           crop,
           devicePixelRatio: source.devicePixelRatio || 1,
           mode,

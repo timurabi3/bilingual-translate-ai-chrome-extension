@@ -80,6 +80,67 @@ it("forwards CAPTCHA prompt mode only to the local OCR stage", async () => {
   expect(sendOffscreen.mock.calls[0][0].payload).toMatchObject({ mode: "captchaPrompt", language: "zh-CN" });
 });
 
+it("uses the bundled Chinese model for an auto-detected CAPTCHA frame", async () => {
+  const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [] }));
+  const translateUnits = vi.fn(async () => []);
+  const service = createOcrService({
+    sendOffscreen,
+    translateUnits,
+    fetchImage: vi.fn(async () => "data:image/png;base64,AA=="),
+    captureVisible: vi.fn(),
+  });
+
+  await service.recognize({
+    source: { kind: "img", url: "https://captcha.example/prompt.png" },
+    sourceLang: "auto",
+    targetLang: "de",
+    mode: "captchaPrompt",
+    ocrLanguageHint: "zh-CN",
+  });
+
+  expect(sendOffscreen.mock.calls[0][0].payload.language).toBe("zh-CN");
+  expect(translateUnits).toHaveBeenCalledWith(expect.objectContaining({ sourceLang: "auto" }));
+});
+
+it("keeps Auto-detect for the manual-region OCR fallback", async () => {
+  const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [] }));
+  const service = createOcrService({
+    sendOffscreen,
+    translateUnits: vi.fn(async () => []),
+    fetchImage: vi.fn(),
+    captureVisible: vi.fn(async () => "data:image/png;base64,AA=="),
+  });
+
+  await service.recognize({
+    source: { kind: "region", rect: { left: 0, top: 0, width: 100, height: 40 } },
+    sourceLang: "auto",
+    targetLang: "de",
+    mode: "manualRegion",
+  });
+
+  expect(sendOffscreen.mock.calls[0][0].payload.language).toBe("auto");
+});
+
+it("uses the Chinese model for an auto-detected prompt in a Taobao tab", async () => {
+  const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [] }));
+  const service = createOcrService({
+    sendOffscreen,
+    translateUnits: vi.fn(async () => []),
+    fetchImage: vi.fn(async () => "data:image/png;base64,AA=="),
+    captureVisible: vi.fn(),
+  });
+
+  await service.recognize({
+    source: { kind: "img", url: "https://captcha.example/prompt.png" },
+    sourceLang: "auto",
+    targetLang: "de",
+    mode: "captchaPrompt",
+    sender: { tab: { url: "https://reg.taobao.com/register" } },
+  });
+
+  expect(sendOffscreen.mock.calls[0][0].payload.language).toBe("zh-CN");
+});
+
 it("falls back to a viewport crop when a displayed image rejects direct fetching", async () => {
   const captureVisible = vi.fn(async () => "data:image/png;base64,AA==");
   const sendOffscreen = vi.fn(async () => ({ ok: true, blocks: [], imageWidth: 200, imageHeight: 80 }));

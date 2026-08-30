@@ -71,20 +71,20 @@ const TEST_PAGE = `<!doctype html>
 const NEXT_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Next page</title></head>
 <body><h1 id="next-heading">下一页内容</h1><p id="next-copy">这个新窗口也应该自动翻译。</p></body></html>`;
 
-const CAPTCHA_INNER_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>CAPTCHA reader frame</title>
+const CAPTCHA_INNER_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>CAPTCHA reader frame</title>
 <style>
   body{font:18px/1.4 system-ui;margin:40px;background:#181a1b;color:#eee}
   .captcha-shell{width:680px;padding:18px;background:#242728}
-  #captcha-prompt{display:block;width:640px;height:86px}
+  #prompt-raster{display:block;width:640px;height:86px}
   #captcha-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:12px}
   #captcha-grid button{height:150px;padding:0} #captcha-grid canvas{display:block;width:100%;height:150px}
   #captcha-submit{width:100%;height:50px;margin-top:14px}
   #qr-panel{display:flex;gap:20px;align-items:start;margin-top:16px}#qr{width:110px;height:110px}#qr-help{width:250px;height:50px;background-image:linear-gradient(#ddd,#bbb)}
 </style></head><body>
   <main>
-    <section class="captcha-shell" role="dialog" aria-modal="true">
+    <section class="captcha-shell" role="dialog" aria-modal="true" aria-label="Select all images that match the description" lang="zh-CN">
       <p>请选择所有符合描述的图片</p>
-      <canvas id="captcha-prompt" width="1280" height="172"></canvas>
+      <div class="captcha-prompt-wrapper"><canvas id="prompt-raster" width="1280" height="172"></canvas></div>
       <div id="captcha-grid">${Array.from({ length: 9 }, (_, index) => `<button type="button"><canvas class="tile" width="400" height="300" aria-label="图片 ${index + 1}"></canvas></button>`).join("")}</div>
       <button id="captcha-submit" type="button">提交</button>
     </section>
@@ -95,7 +95,7 @@ const CAPTCHA_INNER_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charse
     document.querySelectorAll('#captcha-grid button').forEach((button) => button.onclick = () => window.__captchaActions.tileClicks++);
     document.querySelector('#captcha-submit').onclick = () => window.__captchaActions.submitClicks++;
     document.querySelectorAll('.tile').forEach((tile,index)=>{const tileDrawing=tile.getContext('2d');tileDrawing.fillStyle=index%2?'#ddd':'#9cba85';tileDrawing.fillRect(0,0,tile.width,tile.height)});
-    const canvas = document.querySelector('#captcha-prompt'); const drawing = canvas.getContext('2d');
+    const canvas = document.querySelector('#prompt-raster'); const drawing = canvas.getContext('2d');
     drawing.fillStyle='#d6eee1'; drawing.fillRect(0,0,canvas.width,canvas.height);
     let seed=7331; const random=()=>((seed=(seed*48271)%2147483647)/2147483647);
     for(let i=0;i<24000;i++){const shade=145+Math.floor(random()*90);drawing.fillStyle='rgb('+shade+','+Math.min(255,shade+18)+','+shade+')';drawing.fillRect(Math.floor(random()*1280),Math.floor(random()*172),2,2)}
@@ -104,7 +104,7 @@ const CAPTCHA_INNER_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charse
   </script>
 </body></html>`;
 
-const CAPTCHA_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>CAPTCHA host</title>
+const CAPTCHA_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>CAPTCHA host</title>
 <style>body{margin:20px;background:#111}iframe{display:block;width:720px;height:1160px;border:6px solid #555;transform:scale(.9);transform-origin:top left}</style>
 </head><body><iframe id="captcha-frame" src="${FRAME_ORIGIN}/captcha-inner"></iframe></body></html>`;
 
@@ -442,7 +442,7 @@ async function captchaReaderChecks(context, worker) {
   const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((candidate) => candidate.url === url), `${ORIGIN}/captcha`);
   assert.ok(tab?.id != null, "could not resolve CAPTCHA fixture tab");
   const trigger = await fanout(worker, tab.id, "TRIGGER_TRANSLATE", {
-    sourceLang: "zh-CN",
+    sourceLang: "auto",
     targetLang: "de",
     displayMode: "translation",
   });
@@ -467,7 +467,7 @@ async function captchaReaderChecks(context, worker) {
     actions: window.__captchaActions,
   }));
   const coverage = await tabCoverage(worker, tab.id);
-  assert.match(result.original, /[\u3400-\u9fff]/u, `CAPTCHA OCR returned no Chinese text: ${JSON.stringify(result)}`);
+  assert.equal(result.original.replace(/\s+/gu, ""), "请选择3个自动售货机", `CAPTCHA OCR returned the wrong text: ${JSON.stringify(result)}`);
   assert.ok(result.translated.startsWith("DE:"), `CAPTCHA OCR result was not translated: ${JSON.stringify(result)}`);
   assert.deepEqual(result.actions, { tileClicks: 0, submitClicks: 0 }, `CAPTCHA reader interacted with challenge controls: ${JSON.stringify(result)}`);
 
@@ -475,12 +475,12 @@ async function captchaReaderChecks(context, worker) {
   const manualStart = await worker.evaluate(async ({ tabId }) => {
     return chrome.tabs.sendMessage(tabId, {
       type: "START_REGION_OCR",
-      payload: { sourceLang: "zh-CN", targetLang: "de", providerId: "e2e-local" },
+      payload: { sourceLang: "auto", targetLang: "de", providerId: "e2e-local" },
     }, { frameId: 0 });
   }, { tabId: tab.id });
   assert.ok(manualStart?.ok, `manual region OCR did not start: ${JSON.stringify(manualStart)}`);
   await page.waitForSelector("[data-xlate-region-layer]", { state: "visible" });
-  const promptBox = await challengeFrame.locator("#captcha-prompt").boundingBox();
+  const promptBox = await challengeFrame.locator("#prompt-raster").boundingBox();
   assert.ok(promptBox?.width > 200 && promptBox?.height > 20, `CAPTCHA prompt box unavailable: ${JSON.stringify(promptBox)}`);
   await page.mouse.move(promptBox.x + 3, promptBox.y + 3);
   await page.mouse.down();
@@ -493,7 +493,7 @@ async function captchaReaderChecks(context, worker) {
     selectionStillVisible: Boolean(document.querySelector("[data-xlate-region-layer]")),
   }));
   manual.actions = await challengeFrame.evaluate(() => window.__captchaActions);
-  assert.match(manual.original, /[\u3400-\u9fff]/u, `manual region OCR returned no Chinese text: ${JSON.stringify(manual)}`);
+  assert.equal(manual.original.replace(/\s+/gu, ""), "请选择3个自动售货机", `manual region OCR returned the wrong text: ${JSON.stringify(manual)}`);
   assert.ok(manual.translated.startsWith("DE:"), `manual region OCR was not translated: ${JSON.stringify(manual)}`);
   assert.equal(manual.selectionStillVisible, false, `manual selection was baked into the screenshot: ${JSON.stringify(manual)}`);
   assert.deepEqual(manual.actions, { tileClicks: 0, submitClicks: 0 }, `manual region OCR interacted with challenge controls: ${JSON.stringify(manual)}`);

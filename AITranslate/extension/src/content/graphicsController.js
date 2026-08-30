@@ -1,4 +1,9 @@
-import { findCaptchaPrompts, isCaptchaPrompt } from "./captchaPrompt.js";
+import {
+  captchaPromptLanguageHint,
+  findCaptchaPrompts,
+  isCaptchaPrompt,
+  isCaptchaPromptCandidate,
+} from "./captchaPrompt.js";
 
 // Discovers images/canvases and offers one quiet control per graphic. Nothing
 // is recognized until a person asks: OCR is expensive, and scanning every image
@@ -58,7 +63,15 @@ export function createGraphicsController({
       // stopPropagation the click would navigate as well as translate.
       event.preventDefault();
       event.stopPropagation();
-      if (!button.dataset.xlateCaptchaReader) {
+      // Some challenge providers put their nine tiles in an opaque subtree or
+      // a prompt-only marker wrapper. That can prevent strict grid proof even
+      // though the wide raster and translated challenge instruction are both
+      // visible. Route such read-only candidates through the stronger local
+      // single-line OCR path; this still never touches tiles or submit.
+      const captchaMode = Boolean(
+        button.dataset.xlateCaptchaReader || isCaptchaPromptCandidate(element)
+      );
+      if (!captchaMode) {
         recognize(element, graphicId);
         return;
       }
@@ -71,7 +84,12 @@ export function createGraphicsController({
       const nextFrame = globalThis.requestAnimationFrame || ((callback) => setTimeout(callback, 0));
       await new Promise((resolve) => nextFrame(resolve));
       try {
-        await recognize(element, graphicId, { mode: "captchaPrompt" });
+        const ocrLanguageHint = button.dataset.xlateOcrLanguageHint
+          || captchaPromptLanguageHint(element);
+        await recognize(element, graphicId, {
+          mode: "captchaPrompt",
+          ...(ocrLanguageHint ? { ocrLanguageHint } : {}),
+        });
       } finally {
         button.style.visibility = "";
         delete button.dataset.xlateOcrBusy;
@@ -101,6 +119,11 @@ export function createGraphicsController({
       const rect = element.getBoundingClientRect();
       const eligible = element.isConnected && rect.width >= minWidth && rect.height >= minHeight;
       const captchaPrompt = eligible && isCaptchaPrompt(element);
+      const detectedLanguageHint = eligible && captchaPromptLanguageHint(element);
+      // Capture this before translation display mode replaces/hides the source
+      // instruction. A later click can otherwise see only the German rendering
+      // in a cross-origin frame that has no <html lang>.
+      if (detectedLanguageHint) button.dataset.xlateOcrLanguageHint = detectedLanguageHint;
       if (captchaPrompt) {
         button.dataset.xlateCaptchaReader = "1";
         button.textContent = "CAPTCHA lesen";

@@ -209,7 +209,7 @@ async function retryFailedUnits() {
 }
 
 // Only ever called from a click on that image's own control.
-async function recognizeGraphic(element, graphicId, { mode } = {}) {
+async function recognizeGraphic(element, graphicId, { mode, ocrLanguageHint } = {}) {
   if (!element || !graphicId) return;
   const effectiveMode = mode || (isCaptchaPrompt(element) ? "captchaPrompt" : undefined);
   graphicElements.set(graphicId, element);
@@ -230,6 +230,7 @@ async function recognizeGraphic(element, graphicId, { mode } = {}) {
         targetLang: translationOptions.targetLang,
         providerId: translationOptions.providerId,
         mode: effectiveMode,
+        ocrLanguageHint,
       },
     });
 
@@ -282,9 +283,9 @@ async function recognizeSelectedRegion(rect, anchor) {
         sourceLang: translationOptions.sourceLang,
         targetLang: translationOptions.targetLang,
         providerId: translationOptions.providerId,
-        // A manually selected strip is intentionally treated like the noisy
-        // CAPTCHA prompt: local cleanup plus Tesseract single-line attempts.
-        mode: "captchaPrompt",
+        // Reuse single-line cleanup without claiming that every manually
+        // selected region is a detected Chinese CAPTCHA prompt.
+        mode: "manualRegion",
       },
     });
     if (!response?.ok) {

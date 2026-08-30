@@ -261,7 +261,15 @@ async function handleOcr(payload) {
   try {
     let prepared = await prepareImage(payload.image, payload.crop, payload.devicePixelRatio);
     let blocks;
-    if (payload.mode === "captchaPrompt") {
+    if (payload.mode === "manualRegion" && (!payload.language || payload.language === "auto")) {
+      // A free region with Auto-detect has no safe Tesseract trained-data key.
+      // The bundled PP-OCRv6 Chinese recognizer also includes Latin letters and
+      // digits, so it is the local script-agnostic first pass for this case.
+      const paddlePrepared = await preparePaddleCaptchaPrompt(prepared.image);
+      const paddleResult = await paddleEngine.recognize(paddlePrepared);
+      blocks = paddleResult.blocks;
+      prepared = paddlePrepared;
+    } else if (payload.mode === "captchaPrompt" || payload.mode === "manualRegion") {
       const original = prepared;
       const enhanced = await prepareCaptchaPrompt(original.image);
       const attempts = await Promise.all([
