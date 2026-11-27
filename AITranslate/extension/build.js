@@ -5,13 +5,10 @@ import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const SRC = "src";
-const TARGET = (process.argv.find((a) => a.startsWith("--target=")) || "--target=chrome").split("=")[1];
-if (!["chrome", "safari"].includes(TARGET)) {
-  throw new Error(`Unknown --target=${TARGET} (expected chrome|safari)`);
-}
-const OUT = `dist/${TARGET}`;
+const EXT_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const SRC = path.join(EXT_ROOT, "src");
 
 // Entry points that contain JS logic. Each becomes a single self-contained IIFE.
 const ENTRIES = {
@@ -25,24 +22,7 @@ const ENTRIES = {
   "onboarding/welcome.js": "src/onboarding/welcome.js",
 };
 
-fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(OUT, { recursive: true });
-
-// Chrome has no `browser` global (Firefox/Safari do). Shim it onto `chrome` so the
-// same code runs everywhere. Safari keeps its native `browser` object untouched.
-const BROWSER_SHIM = "globalThis.browser ??= globalThis.chrome;\n";
-
-await build({
-  entryPoints: Object.entries(ENTRIES).map(([out, inp]) => ({ in: inp, out: out.replace(/\.js$/, "") })),
-  outdir: OUT,
-  bundle: true,
-  format: "iife",
-  target: "safari16",
-  banner: { js: BROWSER_SHIM },
-  logLevel: "info",
-});
-
-// Copy static files (HTML + CSS) preserving structure.
+// Static files (HTML + CSS) copied while preserving structure.
 const STATIC = [
   "popup/popup.html",
   "popup/popup.css",
@@ -53,28 +33,15 @@ const STATIC = [
   "onboarding/welcome.html",
   "onboarding/welcome.css",
 ];
-for (const rel of STATIC) {
-  const dest = path.join(OUT, rel);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  if (rel.endsWith(".html")) {
-    // Bundled JS is IIFE, not a module — strip type="module" so Safari loads it.
-    const html = fs.readFileSync(path.join(SRC, rel), "utf8").replace(/\s+type="module"/g, "");
-    fs.writeFileSync(dest, html);
-  } else {
-    fs.copyFileSync(path.join(SRC, rel), dest);
-  }
-}
 
-// Copy icons (PNG only — the SVG source stays out of the bundle).
-fs.mkdirSync(path.join(OUT, "icons"), { recursive: true });
-for (const f of fs.readdirSync("icons")) {
-  if (f.endsWith(".png")) fs.copyFileSync(path.join("icons", f), path.join(OUT, "icons", f));
-}
+// Chrome has no `browser` global (Firefox/Safari do). Shim it onto `chrome` so the
+// same code runs everywhere. Safari keeps its native `browser` object untouched.
+const BROWSER_SHIM = "globalThis.browser ??= globalThis.chrome;\n";
 
 // Tesseract's worker, WASM cores and trained data ship inside the extension.
 // Loading any of them from a CDN would break the privacy promise, and the
 // Manifest V3 CSP forbids remote code from executing at all.
-const PADDLE_CACHE = "node_modules/.cache/aitranslate-paddle";
+const PADDLE_CACHE = path.join(EXT_ROOT, "node_modules", ".cache", "aitranslate-paddle");
 const PADDLE_DOWNLOADS = [
   {
     name: "PP-OCRv6_rec_small.onnx",
@@ -88,104 +55,169 @@ const PADDLE_DOWNLOADS = [
   },
 ];
 
-function fileSha256(file) {
-  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-}
-
-fs.mkdirSync(PADDLE_CACHE, { recursive: true });
-for (const asset of PADDLE_DOWNLOADS) {
-  const cached = path.join(PADDLE_CACHE, asset.name);
-  if (!fs.existsSync(cached) || fileSha256(cached) !== asset.sha256) {
-    console.log(`Downloading verified PaddleOCR asset ${asset.name}...`);
-    const response = await fetch(asset.url, { signal: AbortSignal.timeout(120_000) });
-    if (!response.ok) throw new Error(`PaddleOCR asset download failed (${response.status}): ${asset.name}`);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    const digest = createHash("sha256").update(bytes).digest("hex");
-    if (digest !== asset.sha256) throw new Error(`PaddleOCR asset checksum mismatch: ${asset.name}`);
-    fs.writeFileSync(cached, bytes);
-  }
-}
-
 const OCR_ASSETS = [
-  ["node_modules/tesseract.js/dist/worker.min.js", "ocr/worker.min.js"],
-  ["node_modules/tesseract.js-core/tesseract-core.wasm.js", "ocr/core/tesseract-core.wasm.js"],
-  ["node_modules/tesseract.js-core/tesseract-core-simd.wasm.js", "ocr/core/tesseract-core-simd.wasm.js"],
-  ["node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js", "ocr/core/tesseract-core-lstm.wasm.js"],
+  [path.join(EXT_ROOT, "node_modules/tesseract.js/dist/worker.min.js"), "ocr/worker.min.js"],
+  [path.join(EXT_ROOT, "node_modules/tesseract.js-core/tesseract-core.wasm.js"), "ocr/core/tesseract-core.wasm.js"],
+  [path.join(EXT_ROOT, "node_modules/tesseract.js-core/tesseract-core-simd.wasm.js"), "ocr/core/tesseract-core-simd.wasm.js"],
+  [path.join(EXT_ROOT, "node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js"), "ocr/core/tesseract-core-lstm.wasm.js"],
   [
-    "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+    path.join(EXT_ROOT, "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js"),
     "ocr/core/tesseract-core-simd-lstm.wasm.js",
   ],
   [
-    "node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js",
+    path.join(EXT_ROOT, "node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js"),
     "ocr/core/tesseract-core-relaxedsimd.wasm.js",
   ],
   [
-    "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js",
+    path.join(EXT_ROOT, "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js"),
     "ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js",
   ],
-  ["node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", "ocr/lang/eng.traineddata.gz"],
+  [path.join(EXT_ROOT, "node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"), "ocr/lang/eng.traineddata.gz"],
   [
-    "node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz",
+    path.join(EXT_ROOT, "node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz"),
     "ocr/lang/chi_sim.traineddata.gz",
   ],
   [
-    "node_modules/@tesseract.js-data/chi_sim_vert/4.0.0_best_int/chi_sim_vert.traineddata.gz",
+    path.join(EXT_ROOT, "node_modules/@tesseract.js-data/chi_sim_vert/4.0.0_best_int/chi_sim_vert.traineddata.gz"),
     "ocr/lang/chi_sim_vert.traineddata.gz",
   ],
   [
-    "node_modules/@tesseract.js-data/chi_tra/4.0.0_best_int/chi_tra.traineddata.gz",
+    path.join(EXT_ROOT, "node_modules/@tesseract.js-data/chi_tra/4.0.0_best_int/chi_tra.traineddata.gz"),
     "ocr/lang/chi_tra.traineddata.gz",
   ],
   [
-    "node_modules/@tesseract.js-data/chi_tra_vert/4.0.0_best_int/chi_tra_vert.traineddata.gz",
+    path.join(EXT_ROOT, "node_modules/@tesseract.js-data/chi_tra_vert/4.0.0_best_int/chi_tra_vert.traineddata.gz"),
     "ocr/lang/chi_tra_vert.traineddata.gz",
   ],
   [
-    "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+    path.join(EXT_ROOT, "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm"),
     "ocr/paddle/ort-wasm-simd-threaded.wasm",
   ],
   [
-    "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+    path.join(EXT_ROOT, "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs"),
     "ocr/paddle/ort-wasm-simd-threaded.mjs",
   ],
   [path.join(PADDLE_CACHE, "PP-OCRv6_rec_small.onnx"), "ocr/paddle/PP-OCRv6_rec_small.onnx"],
   [path.join(PADDLE_CACHE, "ppocrv6_dict.txt"), "ocr/paddle/ppocrv6_dict.txt"],
 ];
 
-for (const [source, relativeDestination] of OCR_ASSETS) {
-  const destination = path.join(OUT, relativeDestination);
-  fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.copyFileSync(source, destination);
+function fileSha256(file) {
+  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
-// Copy locale catalogs if present.
-if (fs.existsSync("_locales")) {
-  fs.cpSync("_locales", path.join(OUT, "_locales"), { recursive: true });
+async function ensurePaddleAssets() {
+  fs.mkdirSync(PADDLE_CACHE, { recursive: true });
+  for (const asset of PADDLE_DOWNLOADS) {
+    const cached = path.join(PADDLE_CACHE, asset.name);
+    if (!fs.existsSync(cached) || fileSha256(cached) !== asset.sha256) {
+      console.log(`Downloading verified PaddleOCR asset ${asset.name}...`);
+      const response = await fetch(asset.url, { signal: AbortSignal.timeout(120_000) });
+      if (!response.ok) throw new Error(`PaddleOCR asset download failed (${response.status}): ${asset.name}`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      if (digest !== asset.sha256) throw new Error(`PaddleOCR asset checksum mismatch: ${asset.name}`);
+      fs.writeFileSync(cached, bytes);
+    }
+  }
 }
 
-// Rewrite manifest: strip "type: module" and point paths at dist-relative files.
-const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
-manifest.background = { service_worker: "background/worker.js" };
-manifest.action.default_popup = "popup/popup.html";
-manifest.options_ui.page = "settings/settings.html";
-// Look the entries up by role instead of by index: the MAIN-world hook is
-// declared first so it patches attachShadow before page scripts run, and a
-// hardcoded [0] would silently rewrite the wrong entry.
-const mainWorldScript = manifest.content_scripts.find((entry) => entry.world === "MAIN");
-const isolatedScript = manifest.content_scripts.find((entry) => entry.world !== "MAIN");
-isolatedScript.js = ["content/content.js", "content/selection.js"];
-isolatedScript.css = ["content/content.css"];
-if (mainWorldScript) mainWorldScript.js = ["content/shadowHook.js"];
+export async function buildTarget(target = "chrome", options = {}) {
+  if (!["chrome", "safari"].includes(target)) {
+    throw new Error(`Unknown --target=${target} (expected chrome|safari)`);
+  }
 
-if (TARGET === "safari") {
-  // Safari has no chrome.offscreen; declaring the permission would be a dead entry.
-  manifest.permissions = manifest.permissions.filter((p) => p !== "offscreen");
-  // Safari does not support world: "MAIN" content scripts. Drop the hook rather
-  // than ship an entry it would reject; the registry still scans the document
-  // and any open shadow roots that already exist, it just cannot be told about
-  // roots attached later.
-  manifest.content_scripts = manifest.content_scripts.filter((entry) => entry.world !== "MAIN");
+  const outDir = options.outDir
+    ? path.resolve(EXT_ROOT, options.outDir)
+    : path.join(EXT_ROOT, "dist", target);
+  const logLevel = options.logLevel ?? "info";
+
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  await build({
+    entryPoints: Object.entries(ENTRIES).map(([out, inp]) => ({
+      in: path.join(EXT_ROOT, inp),
+      out: out.replace(/\.js$/, ""),
+    })),
+    outdir: outDir,
+    bundle: true,
+    format: "iife",
+    target: "safari16",
+    banner: { js: BROWSER_SHIM },
+    logLevel,
+  });
+
+  // Copy static files (HTML + CSS) preserving structure.
+  for (const rel of STATIC) {
+    const dest = path.join(outDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (rel.endsWith(".html")) {
+      // Bundled JS is IIFE, not a module — strip type="module" so Safari loads it.
+      const html = fs.readFileSync(path.join(SRC, rel), "utf8").replace(/\s+type="module"/g, "");
+      fs.writeFileSync(dest, html);
+    } else {
+      fs.copyFileSync(path.join(SRC, rel), dest);
+    }
+  }
+
+  // Copy icons (PNG only — the SVG source stays out of the bundle).
+  const iconsDir = path.join(EXT_ROOT, "icons");
+  fs.mkdirSync(path.join(outDir, "icons"), { recursive: true });
+  for (const f of fs.readdirSync(iconsDir)) {
+    if (f.endsWith(".png")) fs.copyFileSync(path.join(iconsDir, f), path.join(outDir, "icons", f));
+  }
+
+  await ensurePaddleAssets();
+
+  for (const [source, relativeDestination] of OCR_ASSETS) {
+    const destination = path.join(outDir, relativeDestination);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(source, destination);
+  }
+
+  // Copy locale catalogs if present.
+  const localesDir = path.join(EXT_ROOT, "_locales");
+  if (fs.existsSync(localesDir)) {
+    fs.cpSync(localesDir, path.join(outDir, "_locales"), { recursive: true });
+  }
+
+  // Rewrite manifest: strip "type: module" and point paths at dist-relative files.
+  const manifest = JSON.parse(fs.readFileSync(path.join(EXT_ROOT, "manifest.json"), "utf8"));
+  manifest.background = { service_worker: "background/worker.js" };
+  manifest.action.default_popup = "popup/popup.html";
+  manifest.options_ui.page = "settings/settings.html";
+  // Look the entries up by role instead of by index: the MAIN-world hook is
+  // declared first so it patches attachShadow before page scripts run, and a
+  // hardcoded [0] would silently rewrite the wrong entry.
+  const mainWorldScript = manifest.content_scripts.find((entry) => entry.world === "MAIN");
+  const isolatedScript = manifest.content_scripts.find((entry) => entry.world !== "MAIN");
+  isolatedScript.js = ["content/content.js", "content/selection.js"];
+  isolatedScript.css = ["content/content.css"];
+  if (mainWorldScript) mainWorldScript.js = ["content/shadowHook.js"];
+
+  if (target === "safari") {
+    // Safari has no chrome.offscreen; declaring the permission would be a dead entry.
+    manifest.permissions = manifest.permissions.filter((p) => p !== "offscreen");
+    // Safari does not support world: "MAIN" content scripts. Drop the hook rather
+    // than ship an entry it would reject; the registry still scans the document
+    // and any open shadow roots that already exist, it just cannot be told about
+    // roots attached later.
+    manifest.content_scripts = manifest.content_scripts.filter((entry) => entry.world !== "MAIN");
+  }
+
+  fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  const displayOut = path.relative(EXT_ROOT, outDir).split(path.sep).join("/") || ".";
+  if (logLevel !== "silent") {
+    console.log(`\nBuilt to ${displayOut}/ (target: ${target}).`);
+  }
+  return { target, outDir };
 }
 
-fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2));
-console.log(`\nBuilt to ${OUT}/ (target: ${TARGET}).`);
+const isDirectCli =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectCli) {
+  const targetArg = (process.argv.find((a) => a.startsWith("--target=")) || "--target=chrome").split("=")[1];
+  await buildTarget(targetArg);
+}

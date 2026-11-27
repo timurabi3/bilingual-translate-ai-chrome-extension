@@ -448,23 +448,23 @@
       </div>
       <div class="feature">
         <span class="num">05</span>
-        <h3>Alt+A shortcut</h3>
-        <p>Translate the current page from the keyboard (⌥A on Mac). Rebindable in chrome://extensions/shortcuts.</p>
+        <h3>Keyboard shortcuts</h3>
+        <p>Press Alt+A (⌥A on Mac) to translate the page, or Alt+Shift+A (⌥⇧A) to drag-select and OCR any image or CAPTCHA prompt. Both are rebindable in chrome://extensions/shortcuts.</p>
       </div>
       <div class="feature">
         <span class="num">06</span>
         <h3>Three view modes</h3>
-        <p>Bilingual, Original-only, or Translation-only — switch anytime from the popup.</p>
+        <p>Translation-only, Bilingual, or Original-only — switch anytime from the popup across frames, open shadow roots, attributes, and SVG text.</p>
       </div>
       <div class="feature">
         <span class="num">07</span>
-        <h3>Works on dynamic pages</h3>
-        <p>Infinite scroll, lazy-loaded content, anything that shows up later gets translated as it appears.</p>
+        <h3>Local on-device image OCR</h3>
+        <p>Click-to-translate Chinese and English text inside images, canvases, and read-only CAPTCHA prompts using locally bundled Tesseract.js and PaddleOCR WASM/ONNX — no images ever leave your machine.</p>
       </div>
       <div class="feature">
         <span class="num">08</span>
-        <h3>Bring your own provider</h3>
-        <p>Any AI or MT provider is just a URL, a key, and a model. Import/export your config as JSON.</p>
+        <h3>15 built-in presets &amp; 194 languages</h3>
+        <p>Any AI or MT provider is just a URL, a key, and a model, with dynamic infinite-scroll support and JSON config import/export.</p>
       </div>
     </div>
   </div>
@@ -473,7 +473,7 @@
 <section id="providers">
   <div class="wrap">
     <h2>Any provider, your own keys</h2>
-    <p class="section-sub">The translation backend is just data — nothing is hardcoded. Pick a preset or define your own service.</p>
+    <p class="section-sub">The translation backend is just data — nothing is hardcoded. Pick from 15 built-in presets or define your own endpoint.</p>
     <div class="table-wrap">
       <table>
         <thead>
@@ -485,14 +485,14 @@
         </thead>
         <tbody>
           <tr>
-            <td class="name">On-device (Chrome)</td>
+            <td class="name">On-device (Chrome, private)</td>
             <td><span class="tag tag-default">Default</span></td>
             <td>Runs locally via Chrome's built-in Translator API. No network request, no account, no key.</td>
           </tr>
           <tr>
-            <td class="name">Google Translate</td>
+            <td class="name">Google Translate (free, unofficial endpoint)</td>
             <td><span class="tag tag-fallback">Fallback</span></td>
-            <td>Free, unofficial endpoint. Enabled alongside the default — pick it from the popup for a language pair on-device doesn't cover. Nothing switches automatically.</td>
+            <td>Free, unofficial endpoint. Enabled alongside the default — pick it from the popup or configure it as an optional fallback for language pairs on-device doesn't cover.</td>
           </tr>
           <tr>
             <td class="name">OpenAI</td>
@@ -502,12 +502,12 @@
           <tr>
             <td class="name">DeepSeek</td>
             <td><span class="tag tag-byok">Bring your own key</span></td>
-            <td>OpenAI-compatible chat API.</td>
+            <td>OpenAI-compatible chat API. Default model deepseek-chat.</td>
           </tr>
           <tr>
             <td class="name">Groq</td>
             <td><span class="tag tag-byok">Bring your own key</span></td>
-            <td>OpenAI-compatible chat API. Fast inference, e.g. Llama 3.3 70B.</td>
+            <td>OpenAI-compatible chat API. Fast inference, default model llama-3.3-70b-versatile.</td>
           </tr>
           <tr>
             <td class="name">OpenRouter</td>
@@ -516,8 +516,8 @@
           </tr>
           <tr>
             <td class="name">Ollama (local)</td>
-            <td><span class="tag tag-byok">Bring your own key</span></td>
-            <td>OpenAI-compatible chat API, pointed at your own machine. Nothing leaves your network.</td>
+            <td><span class="tag tag-default">Local</span></td>
+            <td>OpenAI-compatible chat API pointed at your own machine (<code>localhost:11434</code>). No key required; nothing leaves your network.</td>
           </tr>
           <tr>
             <td class="name">DeepL</td>
@@ -532,7 +532,32 @@
           <tr>
             <td class="name">Anthropic (Claude)</td>
             <td><span class="tag tag-byok">Bring your own key</span></td>
-            <td>Chat-based translation. Default model Claude Haiku.</td>
+            <td>Native Anthropic Messages API. Default model Claude Haiku 4.5.</td>
+          </tr>
+          <tr>
+            <td class="name">Google Gemini</td>
+            <td><span class="tag tag-byok">Bring your own key</span></td>
+            <td>Native Gemini API. Default model gemini-3.5-flash.</td>
+          </tr>
+          <tr>
+            <td class="name">Kimi (Moonshot)</td>
+            <td><span class="tag tag-byok">Bring your own key</span></td>
+            <td>OpenAI-compatible chat API via Moonshot AI. Default model kimi-k3.</td>
+          </tr>
+          <tr>
+            <td class="name">MiniMax</td>
+            <td><span class="tag tag-byok">Bring your own key</span></td>
+            <td>OpenAI-compatible chat API via MiniMax. Default model MiniMax-M3.</td>
+          </tr>
+          <tr>
+            <td class="name">Zhipu GLM (Z.ai)</td>
+            <td><span class="tag tag-byok">Bring your own key</span></td>
+            <td>OpenAI-compatible chat API via Z.ai. Default model glm-5.1.</td>
+          </tr>
+          <tr>
+            <td class="name">Custom (OpenAI-compatible)</td>
+            <td><span class="tag tag-byok">Custom URL</span></td>
+            <td>Point at any OpenAI-compatible self-hosted or third-party endpoint you choose.</td>
           </tr>
         </tbody>
       </table>
@@ -545,14 +570,15 @@
     <h2>Privacy</h2>
     <p class="section-sub">There's no server, no account, and no analytics.</p>
     <div class="privacy-card">
-      <p>Bilingual Translate stores your settings and provider list locally in your browser — nothing is uploaded anywhere. The text of a page you translate is sent only to the provider you picked. With the default on-device provider, it never leaves your machine at all.</p>
+      <p>Bilingual Translate stores your settings and provider list locally in your browser — nothing is uploaded anywhere. The text of a page you translate is sent only to the provider you picked. With the default on-device provider, it never leaves your machine at all. Optional image and CAPTCHA-prompt OCR runs 100% locally via bundled Tesseract.js WASM and PaddleOCR ONNX Runtime Web models — image bytes are never uploaded, logged, or persisted.</p>
       <ul class="perm-list">
-        <li><b>storage</b> — saves your settings and provider list on your device.</li>
-        <li><b>offscreen</b> — hosts Chrome's built-in on-device translator, which cannot run in the extension's background service worker.</li>
-        <li><b>Access to all sites</b> — needed so the extension can translate whichever page you're reading. It does nothing until you ask it to, or on sites you've explicitly added to the auto-translate list.</li>
+        <li><b>storage</b> — saves your settings, provider list, API keys, and auto-translate site list locally on your device.</li>
+        <li><b>offscreen</b> — hosts Chrome's built-in on-device translator and the locally bundled Tesseract.js WASM / PaddleOCR ONNX OCR engines, neither of which can run inside an extension service worker.</li>
+        <li><b>webNavigation</b> — reads the frame tree of the active tab so translation, display-mode toggles, coverage counts, and region OCR coordinates work across nested iframes. Never used to log browsing history.</li>
+        <li><b>Access to all sites (&lt;all_urls&gt;)</b> — needed to translate whichever page you're reading, process images locally when you invoke OCR, and reach any custom or optional API endpoint you configure. Does nothing until you invoke it or add a site to auto-translate.</li>
       </ul>
       <div class="privacy-actions">
-        <a class="btn btn-solid" href="PRIVACY.md">Read the full privacy policy</a>
+        <a class="btn btn-solid" href="privacy.html">Read the full privacy policy</a>
       </div>
     </div>
   </div>
@@ -574,7 +600,7 @@
     <div class="links">
       <a href="https://github.com/timurabi3/bilingual-translate">Source on GitHub</a>
       <a href="https://github.com/timurabi3/bilingual-translate/issues">Support</a>
-      <a href="PRIVACY.md">Privacy policy</a>
+      <a href="privacy.html">Privacy policy</a>
       <a href="#top">Back to top</a>
     </div>
   </div>
