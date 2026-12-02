@@ -23,6 +23,7 @@
   "settingsProviders": { "message": "服务商" },
   "settingsAddPreset": { "message": "添加服务商" },
   "settingsAutoSites": { "message": "自动翻译的网站" },
+  "settingsCoverageHeader": { "message": "翻译范围" },
   "settingsTest": { "message": "测试" },
   "settingsSave": { "message": "保存" },
 
@@ -38,5 +39,27 @@
   "settingsExportConfig": { "message": "导出配置" },
   "settingsImportConfig": { "message": "导入配置" },
   "settingsIncludeKeys": { "message": "包含 API 密钥" },
-  "settingsSelectProvider": { "message": "请选择一个服务商以编辑其设置。" }
+  "settingsSelectProvider": { "message": "请选择一个服务商以编辑其设置。" },
+
+  "onboardingTagline": { "message": "在您的设备上直接翻译任意网页——免费、私密。" },
+  "onboardingStep1Title": { "message": "1. 选择语言" },
+  "onboardingStep1Intro": { "message": "选择网页通常使用的源语言以及您希望翻译成的目标语言。您随时可以在工具栏弹窗中更改。" },
+  "onboardingSourceLabel": { "message": "网页语言" },
+  "onboardingTargetLabel": { "message": "翻译为" },
+  "onboardingStep2Title": { "message": "2. 下载语言包" },
+  "onboardingStep2Intro": { "message": "Bilingual Translate 默认在您的设备本地完成翻译——网页内容不会离开您的电脑，下载后离线也可用。" },
+  "onboardingPackReady": { "message": "✓ 该语言包已下载就绪——翻译将在您的设备本地完成。" },
+  "onboardingPackSkip": { "message": "当前浏览器或语言对暂不支持设备端翻译——没关系，免费的在线翻译服务已可直接使用，您也可随时在设置中切换。" },
+  "onboardingStep3Title": { "message": "3. 如何翻译网页" },
+  "onboardingHow1Title": { "message": "工具栏按钮" },
+  "onboardingHow1Body": { "message": "点击浏览器工具栏中的 Bilingual Translate 图标，然后按下“翻译”。" },
+  "onboardingHow2Title": { "message": "键盘快捷键" },
+  "onboardingHow2Body": { "message": "在任意页面按下 Alt+A（⌥A），无需点击即可立即翻译。" },
+  "onboardingHow3Title": { "message": "划词翻译" },
+  "onboardingHow3Body": { "message": "在页面上选中任意句子或词语，即可立即弹出翻译提示框。" },
+  "onboardingApiKeyIntro": { "message": "更想使用自己的 API 密钥（OpenAI、Anthropic、DeepL 等）？" },
+  "onboardingApiKeyLink": { "message": "打开设置" },
+  "onboardingBack": { "message": "上一步" },
+  "onboardingNext": { "message": "下一步" },
+  "onboardingFinish": { "message": "开始翻译" }
 }

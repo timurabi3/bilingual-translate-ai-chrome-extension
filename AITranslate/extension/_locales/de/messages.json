@@ -1,6 +1,6 @@
 {
   "extName": { "message": "Bilingual Translate" },
-  "extDescription": { "message": "Kostenlose Open-Source-Erweiterung für zweisprachige Inline-Übersetzung von Webseiten. Standardmäßig auf dem Gerät, oder verwenden Sie Ihren eigenen API-Schlüssel für einen beliebigen Anbieter." },
+  "extDescription": { "message": "Kostenlose Open-Source-Inline-Übersetzung von Webseiten. Standardmäßig lokal auf dem Gerät oder per eigenem API-Schlüssel." },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "Die aktuelle Seite übersetzen" },
   "cmdReadRegion": { "message": "Ausgewählten Bildbereich lesen und übersetzen" },
@@ -23,6 +23,7 @@
   "settingsProviders": { "message": "Anbieter" },
   "settingsAddPreset": { "message": "Anbieter hinzufügen" },
   "settingsAutoSites": { "message": "Websites mit automatischer Übersetzung" },
+  "settingsCoverageHeader": { "message": "Was übersetzt wird" },
   "settingsTest": { "message": "Testen" },
   "settingsSave": { "message": "Speichern" },
 
@@ -38,5 +39,27 @@
   "settingsExportConfig": { "message": "Konfiguration exportieren" },
   "settingsImportConfig": { "message": "Konfiguration importieren" },
   "settingsIncludeKeys": { "message": "API-Schlüssel einschließen" },
-  "settingsSelectProvider": { "message": "Wählen Sie einen Anbieter aus, um seine Einstellungen zu bearbeiten." }
+  "settingsSelectProvider": { "message": "Wählen Sie einen Anbieter aus, um seine Einstellungen zu bearbeiten." },
+
+  "onboardingTagline": { "message": "Jede Webseite direkt auf Ihrem Gerät übersetzen — kostenlos und privat." },
+  "onboardingStep1Title": { "message": "1. Sprachen auswählen" },
+  "onboardingStep1Intro": { "message": "Wählen Sie die Ausgangssprache der Webseiten und Ihre gewünschte Zielsprache. Sie können dies jederzeit im Popup ändern." },
+  "onboardingSourceLabel": { "message": "Webseiten sind auf" },
+  "onboardingTargetLabel": { "message": "Übersetzen nach" },
+  "onboardingStep2Title": { "message": "2. Sprachpaket herunterladen" },
+  "onboardingStep2Intro": { "message": "Bilingual Translate übersetzt standardmäßig direkt auf Ihrem Gerät — keine Daten verlassen Ihren Computer, auch offline nutzbar." },
+  "onboardingPackReady": { "message": "✓ Dieses Sprachpaar ist heruntergeladen und bereit — die Übersetzung läuft auf Ihrem Gerät." },
+  "onboardingPackSkip": { "message": "Die Geräte-Übersetzung ist für diesen Browser oder dieses Sprachpaar nicht verfügbar — kein Problem, ein kostenloser Online-Fallback ist bereits aktiv. Wechsel jederzeit in den Einstellungen möglich." },
+  "onboardingStep3Title": { "message": "3. So übersetzen Sie eine Seite" },
+  "onboardingHow1Title": { "message": "Symbolleisten-Schaltfläche" },
+  "onboardingHow1Body": { "message": "Klicken Sie in der Symbolleiste auf das Bilingual-Translate-Symbol und dann auf Übersetzen." },
+  "onboardingHow2Title": { "message": "Tastenkürzel" },
+  "onboardingHow2Body": { "message": "Drücken Sie auf jeder Seite Alt+A (⌥A) — ganz ohne Klick." },
+  "onboardingHow3Title": { "message": "Text markieren" },
+  "onboardingHow3Body": { "message": "Markieren Sie einen Satz oder ein Wort auf einer Seite für ein sofortiges Übersetzungs-Tooltip." },
+  "onboardingApiKeyIntro": { "message": "Lieber eigener API-Schlüssel — OpenAI, Anthropic, DeepL und mehr?" },
+  "onboardingApiKeyLink": { "message": "Einstellungen öffnen" },
+  "onboardingBack": { "message": "Zurück" },
+  "onboardingNext": { "message": "Weiter" },
+  "onboardingFinish": { "message": "Jetzt übersetzen" }
 }

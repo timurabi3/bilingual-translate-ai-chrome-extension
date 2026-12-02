@@ -17,9 +17,9 @@ Bilingual Translate
 
 **Summary** (132-character limit):
 ```
-Read any page in two languages at once. Translation appears under each paragraph. On-device by default — free, private, no account.
+Translate any page in place — in translation-only or bilingual mode. On-device by default: free, private, open source, no account.
 ```
-131 characters.
+130 characters.
 
 **Category:** Productivity
 

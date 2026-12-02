@@ -94,7 +94,7 @@ and drives an actual translation.
 
 ## Architecture
 - `src/adapters/` — provider adapters behind one `translate(blocks, src, tgt, config)`
-  interface: `on-device`, `keyless`, `openai-compat`, `classic-mt`, `anthropic`.
+  interface: `on-device`, `keyless`, `openai-compat`, `classic-mt`, `anthropic`, `gemini`.
 - `src/segment/` — DOM → translatable block list (pure, jsdom-tested).
 - `src/background/` — service worker: dispatch, per-provider cache, settings storage,
   install/onboarding and keyboard-command listeners.
@@ -112,12 +112,12 @@ and drives an actual translation.
 
 ## Tests
 `npm test` runs the Vitest suite (adapters, segmentation, dispatch, injection,
-domains, dynamic/frame/shadow coverage, OCR, icon alpha, and DOM safety — 246
-tests across 41 files). The pure logic is unit-tested without a browser;
-injection/observers and the end-to-end flow are verified against real Chrome via
-`e2e/chrome-e2e.mjs`. The Safari bundle build is verified with
-`npm run build:safari`; native Safari runtime loading is not part of this release
-gate.
+domains, dynamic/frame/shadow coverage, OCR, icon alpha, build targets, CWS
+compliance, and DOM safety — 43 test files). The pure logic is unit-tested
+without a browser; injection/observers and the end-to-end flow are verified
+against real Chrome via `e2e/chrome-e2e.mjs`. The Safari bundle build is
+verified with `npm run build:safari`; native Safari runtime loading is not part
+of this release gate.
 
 ## License
 MIT

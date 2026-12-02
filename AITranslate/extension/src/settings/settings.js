@@ -329,7 +329,7 @@ function renderDetail() {
   host.appendChild(hint(adapterMeta.hint));
 
   if (p.adapter === "keyless") {
-    host.appendChild(hint("No key needed — this is the free default."));
+    host.appendChild(hint("No key needed — works immediately as an optional online fallback."));
   } else if (p.adapter === "on-device") {
     host.appendChild(hint("No key, no network — translation runs locally using Chrome's built-in Translator API."));
   } else {

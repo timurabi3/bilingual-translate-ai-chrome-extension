@@ -1,5 +1,6 @@
 // Cross-platform Chrome Web Store packager (Windows, macOS, Linux).
-// Creates dist/bilingual-translate-<version>.zip from dist/chrome/ with forward-slash
+// Validates Chrome Web Store manifest/locale/CSP/remote-code requirements, then
+// creates dist/bilingual-translate-<version>.zip from dist/chrome/ with forward-slash
 // ZIP paths, Unix file permissions, and dotfiles excluded — zero external dependencies.
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +11,7 @@ const EXT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const SRC_DIR = path.join(EXT_ROOT, "dist", "chrome");
 
 const ALREADY_COMPRESSED = new Set([".gz", ".png", ".jpg", ".jpeg", ".webp", ".zip"]);
+const TEXT_CODE_EXTS = new Set([".js", ".mjs", ".html", ".css"]);
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -56,14 +58,93 @@ function collectFiles(dir, baseDir = dir, results = []) {
   return results;
 }
 
-export function packageChromeDist() {
-  const pkg = JSON.parse(fs.readFileSync(path.join(EXT_ROOT, "package.json"), "utf8"));
-  if (!fs.existsSync(SRC_DIR)) {
-    throw new Error(`Missing build directory ${SRC_DIR}. Run "npm run build:chrome" first.`);
+export function validateChromeDist(srcDir = SRC_DIR, expectedVersion = null) {
+  const manifestPath = path.join(srcDir, "manifest.json");
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error(`Missing manifest.json in ${srcDir}`);
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  if (manifest.manifest_version !== 3) {
+    throw new Error(`Expected manifest_version 3, got ${manifest.manifest_version}`);
+  }
+  if (!/^\d+(?:\.\d+){0,3}$/.test(String(manifest.version || ""))) {
+    throw new Error(`Invalid manifest version: ${manifest.version}`);
+  }
+  if (expectedVersion && manifest.version !== expectedVersion) {
+    throw new Error(`Manifest version (${manifest.version}) != package.json (${expectedVersion})`);
   }
 
-  const outZip = path.join(EXT_ROOT, "dist", `${pkg.name}-${pkg.version}.zip`);
-  const files = collectFiles(SRC_DIR).sort((a, b) => a.zipPath.localeCompare(b.zipPath));
+  const referencedPaths = [
+    manifest.background?.service_worker,
+    manifest.action?.default_popup,
+    manifest.options_ui?.page,
+    ...Object.values(manifest.icons || {}),
+    ...Object.values(manifest.action?.default_icon || {}),
+    ...(manifest.content_scripts || []).flatMap((cs) => [...(cs.js || []), ...(cs.css || [])]),
+  ].filter(Boolean);
+
+  for (const rel of referencedPaths) {
+    if (!fs.existsSync(path.join(srcDir, rel))) {
+      throw new Error(`Manifest references missing file in bundle: ${rel}`);
+    }
+  }
+
+  // Validate CWS locale character limits (name <= 75, description <= 132) in every locale.
+  const localesDir = path.join(srcDir, "_locales");
+  if (manifest.default_locale) {
+    const defaultMessages = path.join(localesDir, manifest.default_locale, "messages.json");
+    if (!fs.existsSync(defaultMessages)) {
+      throw new Error(`Missing default_locale catalog: _locales/${manifest.default_locale}/messages.json`);
+    }
+  }
+  if (fs.existsSync(localesDir)) {
+    for (const entry of fs.readdirSync(localesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const messagesFile = path.join(localesDir, entry.name, "messages.json");
+      const catalog = JSON.parse(fs.readFileSync(messagesFile, "utf8"));
+      const extName = catalog.extName?.message || "";
+      const extDescription = catalog.extDescription?.message || "";
+      if (!extName || extName.length > 75) {
+        throw new Error(`Locale ${entry.name} extName must be 1..75 chars (got ${extName.length})`);
+      }
+      if (!extDescription || extDescription.length > 132) {
+        throw new Error(`Locale ${entry.name} extDescription exceeds 132-char CWS limit (got ${extDescription.length})`);
+      }
+    }
+  }
+
+  // Scan bundled code for CWS MV3 policy blockers (eval, Function(), remote script CDNs, sourcemaps).
+  const files = collectFiles(srcDir);
+  for (const { fullPath, zipPath } of files) {
+    const ext = path.extname(zipPath).toLowerCase();
+    if (ext === ".map") {
+      throw new Error(`Unexpected sourcemap in Chrome Web Store bundle: ${zipPath}`);
+    }
+    if (!TEXT_CODE_EXTS.has(ext) || zipPath.endsWith(".wasm.js")) continue;
+    const content = fs.readFileSync(fullPath, "utf8");
+    if (/\beval\s*\(|\bFunction\s*\(/.test(content)) {
+      throw new Error(`Disallowed eval/Function() detected in ${zipPath}`);
+    }
+    if (/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)/i.test(content)) {
+      throw new Error(`Remote CDN reference detected in ${zipPath}`);
+    }
+  }
+
+  return { manifest, fileCount: files.length };
+}
+
+export function packageChromeDist(options = {}) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(EXT_ROOT, "package.json"), "utf8"));
+  const srcDir = options.srcDir || SRC_DIR;
+  const compressionLevel = options.compressionLevel ?? 6;
+  if (!fs.existsSync(srcDir)) {
+    throw new Error(`Missing build directory ${srcDir}. Run "npm run build:chrome" first.`);
+  }
+
+  validateChromeDist(srcDir, pkg.version);
+
+  const outZip = options.outZip || path.join(EXT_ROOT, "dist", `${pkg.name}-${pkg.version}.zip`);
+  const files = collectFiles(srcDir).sort((a, b) => a.zipPath.localeCompare(b.zipPath));
 
   const localParts = [];
   const centralParts = [];
@@ -79,8 +160,8 @@ export function packageChromeDist() {
 
     let method = 0; // STORE
     let payload = raw;
-    if (!ALREADY_COMPRESSED.has(ext) && raw.length > 0) {
-      const deflated = zlib.deflateRawSync(raw, { level: 6 });
+    if (compressionLevel > 0 && !ALREADY_COMPRESSED.has(ext) && raw.length > 0) {
+      const deflated = zlib.deflateRawSync(raw, { level: compressionLevel });
       if (deflated.length < raw.length) {
         method = 8; // DEFLATE
         payload = deflated;

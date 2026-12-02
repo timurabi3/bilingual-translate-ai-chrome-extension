@@ -148,6 +148,8 @@ const frameServer = http.createServer((req, res) => {
 });
 
 function chromeForTesting() {
+  const defaultBin = chromium.executablePath();
+  if (defaultBin && fs.existsSync(defaultBin)) return defaultBin;
   const candidates = ["chromium-1228", "chromium-1217"].map((revision) => path.join(
     process.env.HOME || "", `Library/Caches/ms-playwright/${revision}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
   ));

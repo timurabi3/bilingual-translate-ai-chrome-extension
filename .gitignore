@@ -1,9 +1,10 @@
 # deps
 node_modules/
-**/.profile-e2e/
+**/.profile-e2e*/
 
-# build output (chrome-dist is committed on purpose)
-extension/dist/
+# build output (canonical build lives in AITranslate/extension/dist/)
+**/extension/dist/
+AITranslate/chrome-dist/
 xcode-build/
 
 # mac cruft
@@ -16,9 +17,11 @@ xcode-build/
 **/extension-dist/
 **/manuscript.tex
 
-# local agent/docs files — not part of the public repo
+# local agent/hub handoff & docs files — not part of the public repo
+.baton/
 AGENTS.md
 CLAUDE.md
+HANDOFF.md
 PROJECT_CONTEXT.md
 OPEN_TASKS.md
 SOURCE_PATHS.md

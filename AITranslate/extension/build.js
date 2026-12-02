@@ -101,6 +101,59 @@ const OCR_ASSETS = [
   [path.join(PADDLE_CACHE, "ppocrv6_dict.txt"), "ocr/paddle/ppocrv6_dict.txt"],
 ];
 
+// Strips unused CDN script URLs and legacy `Function(...)` fallbacks from
+// third-party dependencies (`tesseract.js`, `regenerator-runtime`) so the
+// shipped MV3 bundle never triggers Chrome Web Store "Remote Hosted Code" or
+// dynamic-eval static review flags.
+const cwsVendorHygienePlugin = {
+  name: "cws-vendor-hygiene",
+  setup(pluginBuild) {
+    pluginBuild.onLoad(
+      { filter: /[\\/]tesseract\.js[\\/]src[\\/]worker[\\/]browser[\\/]defaultOptions\.js$/ },
+      () => ({
+        contents: [
+          "'use strict';",
+          "const defaultOptions = require('../../constants/defaultOptions');",
+          "module.exports = { ...defaultOptions, workerPath: '' };",
+        ].join("\n"),
+        loader: "js",
+      })
+    );
+    pluginBuild.onLoad(
+      { filter: /[\\/]regenerator-runtime[\\/]runtime\.js$/ },
+      (args) => {
+        const source = fs.readFileSync(args.path, "utf8");
+        return {
+          contents: source.replace(
+            'Function("r", "regeneratorRuntime = r")(runtime);',
+            "globalThis.regeneratorRuntime = runtime;"
+          ),
+          loader: "js",
+        };
+      }
+    );
+  },
+};
+
+function sanitizeTesseractWorker(rawCode) {
+  const cleaned = rawCode
+    .replace('Function("r","regeneratorRuntime = r")(i)', "(globalThis.regeneratorRuntime=i)")
+    .replace('new Function("return this")()', "globalThis")
+    .replace(
+      '"https://cdn.jsdelivr.net/npm/@tesseract.js-data/".concat(i,m?"/4.0.0_best_int":"/4.0.0")',
+      '""'
+    )
+    .replace(
+      '"https://cdn.jsdelivr.net/npm/tesseract.js-core@v".concat(h.substring(1))',
+      '""'
+    );
+
+  if (/\bFunction\s*\(|cdn\.jsdelivr\.net/.test(cleaned)) {
+    throw new Error("Failed to sanitize remote URLs or Function() calls from ocr/worker.min.js");
+  }
+  return cleaned;
+}
+
 function fileSha256(file) {
   return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
@@ -144,6 +197,7 @@ export async function buildTarget(target = "chrome", options = {}) {
     format: "iife",
     target: "safari16",
     banner: { js: BROWSER_SHIM },
+    plugins: [cwsVendorHygienePlugin],
     logLevel,
   });
 
@@ -172,7 +226,12 @@ export async function buildTarget(target = "chrome", options = {}) {
   for (const [source, relativeDestination] of OCR_ASSETS) {
     const destination = path.join(outDir, relativeDestination);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.copyFileSync(source, destination);
+    if (relativeDestination === "ocr/worker.min.js") {
+      const sanitized = sanitizeTesseractWorker(fs.readFileSync(source, "utf8"));
+      fs.writeFileSync(destination, sanitized);
+    } else {
+      fs.copyFileSync(source, destination);
+    }
   }
 
   // Copy locale catalogs if present.
@@ -196,7 +255,8 @@ export async function buildTarget(target = "chrome", options = {}) {
   if (mainWorldScript) mainWorldScript.js = ["content/shadowHook.js"];
 
   if (target === "safari") {
-    // Safari has no chrome.offscreen; declaring the permission would be a dead entry.
+    // Strip Chrome-specific keys that Safari Web Extensions do not use.
+    delete manifest.minimum_chrome_version;
     manifest.permissions = manifest.permissions.filter((p) => p !== "offscreen");
     // Safari does not support world: "MAIN" content scripts. Drop the hook rather
     // than ship an entry it would reject; the registry still scans the document

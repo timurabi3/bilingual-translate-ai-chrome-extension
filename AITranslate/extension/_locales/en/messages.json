@@ -23,6 +23,7 @@
   "settingsProviders": { "message": "Providers" },
   "settingsAddPreset": { "message": "Add a provider" },
   "settingsAutoSites": { "message": "Auto-translate sites" },
+  "settingsCoverageHeader": { "message": "What to translate" },
   "settingsTest": { "message": "Test" },
   "settingsSave": { "message": "Save" },
 
@@ -38,5 +39,27 @@
   "settingsExportConfig": { "message": "Export config" },
   "settingsImportConfig": { "message": "Import config" },
   "settingsIncludeKeys": { "message": "include API keys" },
-  "settingsSelectProvider": { "message": "Select a provider to edit its settings." }
+  "settingsSelectProvider": { "message": "Select a provider to edit its settings." },
+
+  "onboardingTagline": { "message": "Read any page in two languages at once — free, private, on your device." },
+  "onboardingStep1Title": { "message": "1. Choose your languages" },
+  "onboardingStep1Intro": { "message": "Pick the language pages are usually written in, and the language you want them translated to. You can change this anytime from the toolbar popup." },
+  "onboardingSourceLabel": { "message": "I read pages in" },
+  "onboardingTargetLabel": { "message": "Translate to" },
+  "onboardingStep2Title": { "message": "2. Download your language pack" },
+  "onboardingStep2Intro": { "message": "Bilingual Translate can translate right on your device by default — nothing leaves your computer, and it keeps working offline once downloaded." },
+  "onboardingPackReady": { "message": "✓ This language pair is downloaded and ready — translation happens on your device." },
+  "onboardingPackSkip": { "message": "On-device translation isn't available for this browser or language pair — no problem, Bilingual Translate already works with a free online provider. You can switch anytime in Settings." },
+  "onboardingStep3Title": { "message": "3. How to translate a page" },
+  "onboardingHow1Title": { "message": "Toolbar button" },
+  "onboardingHow1Body": { "message": "Click the Bilingual Translate icon in your toolbar, then press Translate." },
+  "onboardingHow2Title": { "message": "Keyboard shortcut" },
+  "onboardingHow2Body": { "message": "Press Alt+A (⌥A) on any page — no clicking required." },
+  "onboardingHow3Title": { "message": "Select any text" },
+  "onboardingHow3Body": { "message": "Highlight a sentence or word on any page to see an instant translation tooltip." },
+  "onboardingApiKeyIntro": { "message": "Prefer your own API key — OpenAI, Anthropic, DeepL, and more?" },
+  "onboardingApiKeyLink": { "message": "Open Settings" },
+  "onboardingBack": { "message": "Back" },
+  "onboardingNext": { "message": "Next" },
+  "onboardingFinish": { "message": "Start translating" }
 }

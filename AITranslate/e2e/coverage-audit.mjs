@@ -20,6 +20,8 @@ const log = (...values) => console.log("[audit]", ...values);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function chromeForTesting() {
+  const defaultBin = chromium.executablePath();
+  if (defaultBin && fs.existsSync(defaultBin)) return defaultBin;
   const choices = ["chromium-1228", "chromium-1217"].map((revision) => path.join(process.env.HOME || "", `Library/Caches/ms-playwright/${revision}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`));
   const browser = choices.find((candidate) => fs.existsSync(candidate));
   if (!browser) throw new Error("No Chrome for Testing binary found in ~/Library/Caches/ms-playwright");

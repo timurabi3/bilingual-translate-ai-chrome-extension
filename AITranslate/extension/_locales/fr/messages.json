@@ -1,6 +1,6 @@
 {
   "extName": { "message": "Bilingual Translate" },
-  "extDescription": { "message": "Traduction bilingue de pages, gratuite et open source, directement dans la page. Traduction sur l'appareil par défaut, ou utilisez votre propre clé API avec le fournisseur de votre choix." },
+  "extDescription": { "message": "Traduction bilingue intégrée aux pages, gratuite et open source. Sur l’appareil par défaut ou avec votre propre clé API." },
   "actionTitle": { "message": "Bilingual Translate" },
   "cmdTranslate": { "message": "Traduire la page actuelle" },
   "cmdReadRegion": { "message": "Lire et traduire une zone d’image sélectionnée" },
@@ -23,6 +23,7 @@
   "settingsProviders": { "message": "Fournisseurs" },
   "settingsAddPreset": { "message": "Ajouter un fournisseur" },
   "settingsAutoSites": { "message": "Sites à traduction automatique" },
+  "settingsCoverageHeader": { "message": "Éléments à traduire" },
   "settingsTest": { "message": "Tester" },
   "settingsSave": { "message": "Enregistrer" },
 
@@ -38,5 +39,27 @@
   "settingsExportConfig": { "message": "Exporter la configuration" },
   "settingsImportConfig": { "message": "Importer la configuration" },
   "settingsIncludeKeys": { "message": "inclure les clés API" },
-  "settingsSelectProvider": { "message": "Sélectionnez un fournisseur pour modifier ses paramètres." }
+  "settingsSelectProvider": { "message": "Sélectionnez un fournisseur pour modifier ses paramètres." },
+
+  "onboardingTagline": { "message": "Traduisez n’importe quelle page sur votre appareil — gratuitement et en privé." },
+  "onboardingStep1Title": { "message": "1. Choisissez vos langues" },
+  "onboardingStep1Intro": { "message": "Sélectionnez la langue habituelle des pages et la langue cible souhaitée. Vous pourrez modifier ce choix à tout moment depuis le menu." },
+  "onboardingSourceLabel": { "message": "Je lis des pages en" },
+  "onboardingTargetLabel": { "message": "Traduire vers" },
+  "onboardingStep2Title": { "message": "2. Téléchargez votre pack de langue" },
+  "onboardingStep2Intro": { "message": "Bilingual Translate traduit directement sur votre appareil par défaut — rien ne quitte votre ordinateur et cela fonctionne hors ligne." },
+  "onboardingPackReady": { "message": "✓ Cette paire de langues est téléchargée et prête — la traduction s’effectue sur votre appareil." },
+  "onboardingPackSkip": { "message": "La traduction sur l’appareil n’est pas disponible pour ce navigateur ou cette paire de langues — aucun souci, un fournisseur en ligne gratuit fonctionne déjà. Modifiable dans les Paramètres." },
+  "onboardingStep3Title": { "message": "3. Comment traduire une page" },
+  "onboardingHow1Title": { "message": "Bouton de la barre d’outils" },
+  "onboardingHow1Body": { "message": "Cliquez sur l’icône Bilingual Translate dans votre barre d’outils, puis appuyez sur Traduire." },
+  "onboardingHow2Title": { "message": "Raccourci clavier" },
+  "onboardingHow2Body": { "message": "Appuyez sur Alt+A (⌥A) sur n’importe quelle page — sans aucun clic." },
+  "onboardingHow3Title": { "message": "Sélectionnez du texte" },
+  "onboardingHow3Body": { "message": "Surlignez une phrase ou un mot sur une page pour afficher instantanément une infobulle de traduction." },
+  "onboardingApiKeyIntro": { "message": "Vous préférez votre propre clé API — OpenAI, Anthropic, DeepL et plus ?" },
+  "onboardingApiKeyLink": { "message": "Ouvrir les Paramètres" },
+  "onboardingBack": { "message": "Retour" },
+  "onboardingNext": { "message": "Suivant" },
+  "onboardingFinish": { "message": "Commencer à traduire" }
 }

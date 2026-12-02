@@ -4,6 +4,8 @@
   "version": "1.1.4",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
+  "minimum_chrome_version": "119",
+  "homepage_url": "https://github.com/timurabi3/bilingual-translate",
   "permissions": ["storage", "offscreen", "webNavigation"],
   "host_permissions": ["<all_urls>"],
   "content_security_policy": {
