@@ -10,15 +10,34 @@
   <img alt="No account, no tracking" src="https://img.shields.io/badge/tracking-none-14b8a6.svg?style=flat-square">
 </p>
 
-<h1 align="center">Bilingual Translate</h1>
+<h1 align="center">Bilingual Translate — AI Translator Chrome Extension</h1>
 <p align="center"><b>In-page translation, the way it should work.</b><br>
 The original text stays where it is, and the translation appears right below it. No tab switching, no copy-paste, no Pro tier, no account. You open a page, you read it in both languages.</p>
 
 <p align="center">
-  <img src="screenshots/translation.png" alt="A Chinese page translated inline to German, with a selection tooltip" width="80%">
+  <img src="assets/showcase/hero-macbook.jpg" alt="Bilingual Translate Chrome extension translating the Chinese Wikipedia article on artificial intelligence into English, paragraph by paragraph, on a MacBook" width="100%">
 </p>
 
-It started as a Safari extension (that's why the codebase says Safari), and now runs in Chrome too — same code, one build.
+It started as a Safari extension (that's why the codebase says Safari), and now runs in Chrome too — same code, one build. Think of it as a free, open-source alternative to Immersive Translate.
+
+## See it on real Chinese websites
+
+Live captures of the extension in Chrome, translating Chinese → English with the built-in free provider. No API key needed for any of these.
+
+**Chinese Wikipedia, artificial intelligence article: dense academic text in bilingual view**
+
+<img src="assets/showcase/zh-wikipedia-bilingual.jpg" alt="Chinese Wikipedia article on artificial intelligence with an English translation injected under every paragraph, the table of contents and the sidebar" width="100%">
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>Translation-only view</b>: the same page, now fully in English<br><br><img src="assets/showcase/zh-wikipedia-translation-only.jpg" alt="Chinese Wikipedia page switched to translation-only mode, reading entirely in English"></td>
+    <td width="50%" valign="top"><b>Chinese tech news (36Kr)</b>: each paragraph keeps its translation right underneath<br><br><img src="assets/showcase/36kr-news-article-bilingual.jpg" alt="36Kr Chinese news article translated paragraph by paragraph into English"></td>
+  </tr>
+</table>
+
+The original test page (Chinese → German, with the select-to-translate tooltip):
+
+<p align="center"><img src="screenshots/translation.png" alt="A Chinese page translated inline to German, with a selection tooltip" width="70%"></p>
 
 ## What it does
 
