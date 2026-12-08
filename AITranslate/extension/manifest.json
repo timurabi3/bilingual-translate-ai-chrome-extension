@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "minimum_chrome_version": "119",
-  "homepage_url": "https://github.com/timurabi3/bilingual-translate",
+  "homepage_url": "https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/",
   "permissions": ["storage", "offscreen", "webNavigation"],
   "host_permissions": ["<all_urls>"],
   "content_security_policy": {

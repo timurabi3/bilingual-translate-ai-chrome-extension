@@ -395,17 +395,28 @@ function renderDetail() {
   test.className = "primary";
   test.textContent = "Test";
   test.onclick = async () => {
+    test.disabled = true;
     test.textContent = "Testing…";
-    const res = await browser.runtime.sendMessage({ type: MSG.TEST_PROVIDER, payload: JSON.parse(JSON.stringify(p)) });
-    test.textContent = res.ok ? `OK: ${res.sample}` : `Fail: ${res.error}`;
-    setTimeout(() => (test.textContent = "Test"), 4000);
+    try {
+      const res = await browser.runtime.sendMessage({ type: MSG.TEST_PROVIDER, payload: JSON.parse(JSON.stringify(p)) });
+      test.textContent = res?.ok ? `OK: ${res.sample}` : `Fail: ${res?.error || "Unknown error"}`;
+    } catch (err) {
+      test.textContent = `Fail: ${err?.message || err}`;
+    } finally {
+      test.disabled = false;
+      setTimeout(() => { test.textContent = "Test"; }, 4000);
+    }
   };
   actions.appendChild(test);
 
   const del = document.createElement("button");
   del.textContent = "Remove";
   del.className = "danger";
+  const isLastProvider = settings.providers.length <= 1;
+  del.disabled = isLastProvider;
+  if (isLastProvider) del.title = "At least one provider must remain configured.";
   del.onclick = async () => {
+    if (settings.providers.length <= 1) return;
     settings.providers = settings.providers.filter((x) => x.id !== p.id);
     settings.fallbackProviderIds = fallbackIds().filter((id) => id !== p.id);
     if (settings.defaultProviderId === p.id) settings.defaultProviderId = settings.providers[0]?.id || "keyless";
@@ -455,6 +466,14 @@ document.getElementById("export-config").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+function setImportStatus(message, isError = false) {
+  const elStatus = document.getElementById("import-status");
+  if (!elStatus) return;
+  elStatus.textContent = message || "";
+  elStatus.className = isError ? "import-status err" : "import-status ok";
+  elStatus.hidden = !message;
+}
+
 // Import a previously exported config. Replaces the provider list; languages,
 // default provider and auto-translate domains are taken over too.
 document.getElementById("import-config").onchange = async (e) => {
@@ -462,7 +481,9 @@ document.getElementById("import-config").onchange = async (e) => {
   if (!file) return;
   try {
     const imported = JSON.parse(await file.text());
-    if (!imported || !Array.isArray(imported.providers)) throw new Error("no providers array found");
+    if (!imported || !Array.isArray(imported.providers) || imported.providers.length === 0) {
+      throw new Error("no providers array found");
+    }
     for (const p of imported.providers) {
       if (!p.id || !p.name || !p.adapter) throw new Error("malformed provider entry");
     }
@@ -478,8 +499,9 @@ document.getElementById("import-config").onchange = async (e) => {
     selectedId = null;
     settings = (await persist()).settings;
     render();
+    setImportStatus("Configuration imported.");
   } catch (err) {
-    alert("Import failed: " + err.message);
+    setImportStatus(`Import failed: ${err.message}`, true);
   }
   e.target.value = "";
 };

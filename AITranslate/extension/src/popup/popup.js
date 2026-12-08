@@ -3,7 +3,7 @@ import { MSG } from "../common/messages.js";
 import { siteDomain, siteMatches } from "../common/domains.js";
 import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
 import { PRESETS } from "../presets.js";
-import { deferTask, loadPopupContext } from "./popupInit.js";
+import { canSwapLanguages, deferTask, loadPopupContext, resolveShortcutLabels } from "./popupInit.js";
 
 function fillLangs(sel, excludeAuto) {
   for (const l of LANGS) {
@@ -156,14 +156,31 @@ async function init() {
   document.querySelector(".version").textContent = `v${browser.runtime.getManifest().version}`;
   const sourceSel = document.getElementById("source");
   const targetSel = document.getElementById("target");
+  const swapBtn = document.getElementById("swap");
   const provSel = document.getElementById("provider");
   fillLangs(sourceSel, false);
   fillLangs(targetSel, true);
+
+  const syncSwapState = () => {
+    swapBtn.disabled = !canSwapLanguages(sourceSel.value);
+  };
+
+  deferTask(async () => {
+    const labels = await resolveShortcutLabels(
+      browser.commands,
+      typeof navigator !== "undefined" ? navigator.platform : "",
+    );
+    const translateKbd = document.querySelector("#translate kbd");
+    const regionKbd = document.querySelector("#read-region kbd");
+    if (translateKbd && labels["translate-page"]) translateKbd.textContent = labels["translate-page"];
+    if (regionKbd && labels["read-image-region"]) regionKbd.textContent = labels["read-image-region"];
+  });
 
   const { settings: s, tab } = await contextPromise;
   let currentSettings = s;
   selectStoredLang(sourceSel, s.sourceLang);
   selectStoredLang(targetSel, s.targetLang);
+  syncSwapState();
   for (const p of s.providers.filter((p) => p.enabled)) {
     const o = document.createElement("option");
     o.value = p.id;
@@ -232,6 +249,7 @@ async function init() {
   const autoBox = document.getElementById("auto-site");
   const autoRow = document.getElementById("auto-row");
   if (!host) autoRow.classList.add("disabled");
+  autoBox.disabled = !host;
   autoBox.checked = !!host && (s.autoTranslateDomains || []).some((d) => siteMatches(host, d));
   autoBox.onchange = async () => {
     const site = siteDomain(host);
@@ -240,13 +258,15 @@ async function init() {
     await persist({ autoTranslateDomains: domains });
   };
 
-  document.getElementById("swap").onclick = async () => {
-    // "auto" cannot be a target; swap to the detected-or-default pair sensibly.
-    const src = sourceSel.value === "auto" ? targetSel.value : sourceSel.value;
+  swapBtn.onclick = async () => {
+    if (!canSwapLanguages(sourceSel.value)) return;
+    const src = sourceSel.value;
     const tgt = targetSel.value;
     targetSel.value = src;
     sourceSel.value = tgt;
+    syncSwapState();
     await persist();
+    queuePackRefresh();
   };
 
   document.getElementById("translate").onclick = async () => {
@@ -307,7 +327,11 @@ async function init() {
   );
 
   queuePackRefresh();
-  sourceSel.onchange = async () => { await persist(); queuePackRefresh(); };
+  sourceSel.onchange = async () => {
+    syncSwapState();
+    await persist();
+    queuePackRefresh();
+  };
   targetSel.onchange = async () => { await persist(); queuePackRefresh(); };
   provSel.onchange = async () => { await persist(); queuePackRefresh(); };
 }

@@ -105,4 +105,4 @@ extension's changelog.
 
 ## Contact
 
-Open an issue: https://github.com/timurabi3/bilingual-translate/issues
+Open an issue: https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/issues

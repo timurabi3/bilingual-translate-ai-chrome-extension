@@ -146,12 +146,18 @@ async function init() {
   localise();
   const sourceSel = document.getElementById("source");
   const targetSel = document.getElementById("target");
+  const swapBtn = document.getElementById("swap");
   fillLangs(sourceSel, false);
   fillLangs(targetSel, true);
+
+  const syncSwapState = () => {
+    swapBtn.disabled = !sourceSel.value || sourceSel.value === "auto";
+  };
 
   const s = await getSettings();
   selectStoredLang(sourceSel, s.sourceLang);
   selectStoredLang(targetSel, s.targetLang);
+  syncSwapState();
 
   async function persist() {
     await browser.runtime.sendMessage({
@@ -161,6 +167,7 @@ async function init() {
   }
 
   sourceSel.onchange = async () => {
+    syncSwapState();
     await persist();
     await refreshPackState(sourceSel.value, targetSel.value);
   };
@@ -169,12 +176,13 @@ async function init() {
     await refreshPackState(sourceSel.value, targetSel.value);
   };
 
-  document.getElementById("swap").onclick = async () => {
-    // "auto" cannot be a target; swap to the detected-or-default pair sensibly.
-    const src = sourceSel.value === "auto" ? targetSel.value : sourceSel.value;
+  swapBtn.onclick = async () => {
+    if (!sourceSel.value || sourceSel.value === "auto") return;
+    const src = sourceSel.value;
     const tgt = targetSel.value;
     targetSel.value = src;
     sourceSel.value = tgt;
+    syncSwapState();
     await persist();
     await refreshPackState(sourceSel.value, targetSel.value);
   };

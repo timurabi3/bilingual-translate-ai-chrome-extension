@@ -1,133 +1,162 @@
-# Bilingual Translate
+<p align="center">
+  <img src="assets/banner.svg" alt="Bilingual Translate — read any page in two languages at once" width="100%">
+</p>
 
-In-page translation, the way I wanted it. Translate any web page directly in place —
-in Translation-only mode (default), Bilingual stacked mode, or Original-only mode.
-No switching tabs, no copy-paste into Google Translate, no Pro tier, no account.
+<p align="center">
+  <a href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/"><img alt="Live Demo & Docs" src="https://img.shields.io/badge/demo%20%26%20docs-live-4338ca.svg?style=flat-square"></a>
+  <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest"><img alt="Release v1.1.5" src="https://img.shields.io/badge/release-v1.1.5-7c3aed.svg?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2dd4bf.svg?style=flat-square"></a>
+  <img alt="Chrome MV3 + Safari" src="https://img.shields.io/badge/Manifest-V3-38bdf8.svg?style=flat-square&logo=googlechrome&logoColor=white">
+  <img alt="269 unit & compliance tests" src="https://img.shields.io/badge/tests-269%20passing-22c55e.svg?style=flat-square">
+  <img alt="On-device privacy" src="https://img.shields.io/badge/privacy-on--device%20default-14b8a6.svg?style=flat-square">
+</p>
 
-It started as a Safari extension (that's why the repo history mentions Safari), and
-now ships for Chrome too. Same codebase, one build (`v1.1.4`).
+<h1 align="center">Bilingual Translate</h1>
+<p align="center">
+  <b>In-page web translation — private by default, free forever, no account or Pro tier.</b><br>
+  Read any page in <b>Translation-only</b> (default), <b>Bilingual</b> (original + translation stacked), or <b>Original-only</b> mode directly inside the page DOM, with 15 built-in AI/MT providers and 100% local image &amp; CAPTCHA OCR.
+</p>
 
-## What it does
+<p align="center">
+  <a href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/#demo"><b>Try Interactive Demo</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest"><b>Download v1.1.5 (.zip)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/privacy.html"><b>Privacy Policy</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/store/listing.md"><b>Chrome Web Store Docs</b></a>
+</p>
 
-- **In-place translation across the real DOM**: translates paragraphs, nested frames,
-  open shadow roots, semantic attributes (`alt`, `title`, `aria-label`, `placeholder`),
-  and SVG text — keeping links and page interactivity intact.
-- **Three view modes**: Translation-only (default), Bilingual (original + translation
-  stacked), or Original-only — switch anytime from the popup.
-- **Selection tooltip**: highlight any text on any page for an instant translation
-  popup without translating the whole page.
-- **Always translate this site**: tick the checkbox in the popup and that domain
-  translates automatically on every future visit.
-- **Keyboard shortcuts** (rebindable in `chrome://extensions/shortcuts`):
-  - `Alt+A` (`⌥A` on Mac) — translate the current page.
-  - `Alt+Shift+A` (`⌥⇧A` on Mac) — drag-select any image or CAPTCHA region to run
-    local OCR and translate the text.
-- **Local on-device image & CAPTCHA prompt OCR**: click-to-translate Chinese and
-  English text in images, canvases, or noisy CAPTCHA instruction strips (read-only)
-  using locally bundled **Tesseract.js** WASM and **PaddleOCR** (`PP-OCRv6`) ONNX
-  Runtime Web. Image pixels never leave your machine and are never logged or persisted.
-- **Compact coverage & failure panel**: shows translated/unsupported counts, explicit
-  reasons (e.g., closed shadow roots), and one-click retries.
-- **Dynamic pages**: infinite scroll, SPAs, and lazy-loaded content translate
-  automatically as new nodes appear.
-- **Works out of the box**: translates on-device by default via Chrome's built-in
-  Translator API — no signup, no API key, and your page text never leaves your machine.
-  A keyless free online fallback is also included, plus a 194-language catalog.
-- **Import/export provider config** as JSON (API keys optional) to move between
-  machines or share settings.
-- **First-run onboarding**: pick your languages and download the on-device language pack.
-- **Extension UI in six languages**: English, Deutsch, Español, Français, 日本語, 中文.
+<p align="center">
+  <img src="assets/showcase/hero-macbook.jpg" alt="Bilingual Translate Chrome extension translating the Chinese Wikipedia article on artificial intelligence into English, paragraph by paragraph, on a MacBook" width="100%">
+</p>
 
-![The popup](screenshots/popup.png)
+---
 
-![A Chinese travel-guide page translated inline to English, original and translation stacked under each heading](screenshots/translation.png)
+## Why Bilingual Translate?
 
-## 15 built-in provider presets + custom endpoints
+Most page translators either replace your entire tab with a stripped proxy page, charge a monthly "Pro" subscription for bilingual mode or LLM providers, or ship your browsing content to third-party servers.
 
-The translation backend is pure data — nothing is hardcoded. Pick any of the 15
-built-in presets or define your own endpoint in settings:
+**Bilingual Translate** (`v1.1.5`) keeps everything simple and yours:
 
-- **On-device (Chrome, private)** — the default. Runs locally via Chrome's built-in
-  Translator API. No key, no signup, nothing ever leaves your device.
-- **Google Translate (free, unofficial endpoint)** — keyless fallback, no signup,
-  works immediately.
-- **OpenAI-compatible** — OpenAI, DeepSeek, Groq, OpenRouter, Ollama (local),
-  Kimi (Moonshot), MiniMax, Zhipu GLM (Z.ai), and **Custom (OpenAI-compatible)**.
-- **Classic MT** — DeepL and Google Cloud Translate.
-- **Native LLM adapters** — Anthropic (Claude) and Google Gemini.
+- **Works out of the box, 100% on-device**: Uses Chrome's built-in **Translator API** (`chrome.offscreen`) as the default provider — no signup, no API key, and your page text never leaves your computer.
+- **Full-page DOM coverage**: Translates paragraphs, nested iframes (`webNavigation`), open shadow roots (`world: "MAIN"` hook), semantic attributes (`alt`, `title`, `aria-label`, `placeholder`), SVG text, and dynamic SPAs / infinite-scroll feeds while preserving links and interactivity.
+- **Three view modes**: Switch instantly between **Translation-only** (default), **Bilingual** (stacked original + translation), and **Original-only** from the popup.
+- **Local on-device image & CAPTCHA OCR**: Translate Chinese and English text inside images, canvases, dragged screen regions (`Alt+Shift+A` / `⌥⇧A`), or noisy CAPTCHA instruction strips (read-only) using locally bundled **Tesseract.js** WASM and SHA-256-verified **PaddleOCR (`PP-OCRv6`)** ONNX Runtime Web. Image pixels never leave your machine.
+- **Instant selection tooltip**: Highlight any phrase on any page to translate just that selection without translating the whole tab.
+- **Always translate this site**: Tick once in the popup and that domain auto-translates on every future visit.
+- **15 built-in presets + 194 languages**: Plug in your own API key (or local Ollama) across 6 adapter types, chain fallbacks, and import/export configs as JSON.
+- **Localized UI in 6 languages**: English, Deutsch, Español, Français, 日本語, 中文.
 
-Every BYOK provider is just URL + key + model. Hit **Test** to verify it and set it
-as your default or optional fallback. Keys live only in your browser's local storage
-(`chrome.storage.local`) and are only sent to the provider you picked. Nothing phones
-home. No accounts, no tracking, no telemetry, no "Pro" badge.
+---
 
-![Settings: providers, adapter types, model picker](screenshots/settings.png)
+## See it on real websites
 
-## Install (Chrome)
+<img src="assets/showcase/zh-wikipedia-bilingual.jpg" alt="Chinese Wikipedia article on artificial intelligence with an English translation injected under every paragraph" width="100%">
 
-Chrome Web Store submission (`v1.1.4`) is packaged and ready (listing copy,
-screenshots, permission justifications — see `docs/store/listing.md`) but not live
-yet. Until it's approved, install from source:
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>Translation-only mode</b> — clean in-place English reading<br><br><img src="assets/showcase/zh-wikipedia-translation-only.jpg" alt="Chinese Wikipedia page switched to translation-only mode"></td>
+    <td width="50%" valign="top"><b>Chinese tech news (36Kr)</b> — original + translation stacked per block<br><br><img src="assets/showcase/36kr-news-article-bilingual.jpg" alt="36Kr Chinese news article translated paragraph by paragraph into English"></td>
+  </tr>
+</table>
 
-1. Clone or download the repo.
-2. Build it: `cd AITranslate/extension && npm install && npm run build:chrome`. This
-   produces `AITranslate/extension/dist/chrome/`.
-   (On Windows PowerShell, use `npm.cmd`; prefer `npm install` over `npm ci` to keep
-   the cached 21 MB PaddleOCR ONNX model in `node_modules/.cache/aitranslate-paddle/`.)
-3. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**.
-4. Pick the `AITranslate/extension/dist/chrome/` folder.
-5. A welcome tab opens automatically: pick your languages, optionally download the
-   on-device language pack, then click the extension icon and hit **Translate**.
+<p align="center">
+  <img src="screenshots/popup.png" alt="Bilingual Translate toolbar popup" width="46%">
+  &nbsp;&nbsp;
+  <img src="screenshots/settings.png" alt="Bilingual Translate provider settings page" width="46%">
+</p>
 
-The settings page (right-click the icon → Options, or the gear in the popup) is where
-you add providers and keys.
+<p align="center">
+  <img src="screenshots/translation.png" alt="Inline bilingual translation with selection tooltip" width="76%">
+</p>
 
-## Privacy
+---
 
-Full policy: [`docs/PRIVACY.md`](docs/PRIVACY.md) (HTML version for GitHub Pages:
-[`docs/privacy.html`](docs/privacy.html)). Short version: with the on-device default,
-page text and OCR image pixels never leave your computer. If you pick a cloud provider,
-only the text you ask to translate goes directly to that provider — nothing is logged,
-sold, or relayed. A static landing page lives at `docs/index.html` (with `docs/.nojekyll`),
-ready for GitHub Pages once **Settings → Pages** (`main` / `/docs`) is enabled.
+## Try It / Install in 60 Seconds
 
-## Safari
+- **Live interactive preview & docs:** [timurabi3.github.io/bilingual-translate-ai-chrome-extension](https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/#demo)
+- **Chrome Web Store:** `v1.1.5` package (`AITranslate/extension/dist/bilingual-translate-1.1.5.zip`) is validated and submission-ready ([store listing & justifications](docs/store/listing.md)).
 
-The extension started as a Safari Web Extension, and `build.js` produces a dedicated
-Safari bundle (`dist/safari/`, IIFE without ES modules, stripping Chrome-only
-`offscreen` and `world: "MAIN"` manifest entries). Safari requires a native Xcode app
-shell via `xcrun safari-web-extension-converter` and does not expose Chrome's
-`offscreen` / built-in Translator APIs. Rebuilding and shipping the Safari `.app`
-wrapper is scoped as Phase 2 after the Chrome Web Store launch.
+### Option A — Install prebuilt Release ZIP (fastest)
 
-## Develop
+1. Download `bilingual-translate-1.1.5.zip` from the [Latest Release](https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest) and unzip it into a folder.
+2. Open `chrome://extensions` in Chrome and toggle **Developer mode** (top right).
+3. Click **Load unpacked** and select the unzipped folder.
+4. Pick your languages in the welcome tab, optionally download Chrome's on-device language pack, and press `Alt+A` (`⌥A` on Mac) on any page.
+
+### Option B — Build from source
+
+```bash
+git clone https://github.com/timurabi3/bilingual-translate-ai-chrome-extension.git
+cd bilingual-translate-ai-chrome-extension/AITranslate/extension
+npm install             # preserves cached 21 MB PaddleOCR ONNX model (never use `npm ci`)
+npm run build:chrome    # outputs dist/chrome/
+```
+
+Then open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `AITranslate/extension/dist/chrome/`.
+
+---
+
+## Keyboard Shortcuts
+
+Rebindable anytime at `chrome://extensions/shortcuts`:
+
+| Shortcut (Windows/Linux) | Shortcut (macOS) | Action |
+|---|---|---|
+| `Alt+A` | `⌥A` | Translate the current page in place |
+| `Alt+Shift+A` | `⌥⇧A` | Drag-select any image or CAPTCHA prompt region for local OCR + translation |
+
+---
+
+## 15 Built-in Provider Presets + Custom Endpoints
+
+| Provider | Adapter | Access | Notes |
+|---|---|---|---|
+| **On-device (Chrome, private)** | `on-device` | **Default (Local)** | Chrome built-in Translator API — zero network requests, no key |
+| **Google Translate (free)** | `keyless` | **Free fallback** | Unofficial public endpoint — no key required |
+| **Ollama (local)** | `openai-compat` | **Local** | Points at `http://localhost:11434` by default |
+| **OpenAI** | `openai-compat` | Bring your own key | Default model `gpt-4o-mini` |
+| **DeepSeek** | `openai-compat` | Bring your own key | Default model `deepseek-chat` |
+| **Groq** | `openai-compat` | Bring your own key | Default model `llama-3.3-70b-versatile` |
+| **OpenRouter** | `openai-compat` | Bring your own key | Route to any OpenRouter model |
+| **Kimi (Moonshot)** | `openai-compat` | Bring your own key | Default model `kimi-k3` |
+| **MiniMax** | `openai-compat` | Bring your own key | Default model `MiniMax-M3` |
+| **Zhipu GLM (Z.ai)** | `openai-compat` | Bring your own key | Default model `glm-5.1` |
+| **Custom (OpenAI-compatible)** | `openai-compat` | Custom URL | Any self-hosted or third-party `/chat/completions` endpoint |
+| **DeepL** | `classic-mt` | Bring your own key | DeepL Free or Pro API |
+| **Google Cloud Translate** | `classic-mt` | Bring your own key | Cloud Translation v2 API |
+| **Anthropic (Claude)** | `anthropic` | Bring your own key | Native `/v1/messages` API |
+| **Google Gemini** | `gemini` | Bring your own key | Native `generateContent` API |
+
+Keys are stored exclusively in `chrome.storage.local` and are sent only to the provider you select.
+
+---
+
+## Privacy & Permissions
+
+Full policy: [`docs/PRIVACY.md`](docs/PRIVACY.md) · Web view: [`privacy.html`](https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/privacy.html)
+
+- **Zero servers, zero accounts, zero analytics.**
+- **`storage`**: saves language preferences, providers, API keys, and auto-translate domains locally.
+- **`offscreen`**: hosts Chrome's on-device Translator API and locally bundled Tesseract.js WASM / PaddleOCR ONNX OCR (neither can run inside an MV3 service worker).
+- **`webNavigation`**: discovers tab frames (`getAllFrames`, `getFrame`) so translation, mode toggles, coverage stats, and OCR work across nested iframes (never logs browsing history).
+- **`<all_urls>`**: injects translations on the pages you visit when triggered, crops local page images for on-demand OCR, and lets the service worker reach any custom or BYOK API endpoint you configure.
+
+---
+
+## Develop & Test
 
 ```bash
 cd AITranslate/extension
-npm install             # installs dependencies (use npm.cmd on Windows; avoid npm ci to keep OCR cache)
-npm test                # unit + build-target tests (vitest)
-npm run build:chrome    # esbuild → dist/chrome/ (IIFE + browser shim + local OCR assets)
-npm run build:safari    # esbuild → dist/safari/ (IIFE, Chrome-only manifest entries stripped)
-npm run package         # builds dist/chrome/ and creates dist/bilingual-translate-1.1.4.zip (cross-platform)
+npm install             # installs deps + preserves cached PaddleOCR ONNX model
+npm test                # 43 suites, 269 unit + CWS compliance tests (vitest)
+npm run build           # builds both dist/chrome/ and dist/safari/
+npm run package         # validates MV3/CSP/locales/assets → dist/bilingual-translate-1.1.5.zip
 ```
 
-`AITranslate/extension/dist/chrome/` is the exact bundle packaged for the Chrome Web
-Store and ready to load unpacked. `AITranslate/e2e/chrome-e2e.mjs` and
-`coverage-audit.mjs` launch Chrome for Testing with the extension loaded to verify
-end-to-end translation and DOM/OCR coverage.
+Safari builds (`dist/safari/`) use the same `src/` tree via `globalThis.browser ??= globalThis.chrome;` while stripping Chrome-only `offscreen` and `world: "MAIN"` manifest entries. Automated Chrome for Testing E2E checks live in `AITranslate/e2e/chrome-e2e.mjs` and `AITranslate/e2e/coverage-audit.mjs`.
 
-## Why the browser shim
+---
 
-The code uses the `browser.*` namespace (Safari/Firefox convention). Chrome does not
-define `browser`, so `build.js` prepends `globalThis.browser ??= globalThis.chrome;`
-to each bundle. Safari keeps its native `browser` object untouched; one codebase serves
-both browsers with no fork.
-
-## Notes
-
-The keyless provider uses Google's unofficial translate endpoint — a convenient
-fallback for language pairs or browsers the on-device model doesn't cover, though
-unofficial and subject to change. That's why 13 additional BYOK/local presets plus
-custom endpoints are built in: choose whatever API you trust.
-
-MIT licensed. If it saves you one tab switch a day, it already paid for itself.
+MIT licensed. If it saves you one tab switch a day, it already paid for itself. — [Timur Oral](https://github.com/timurabi3)

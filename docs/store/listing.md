@@ -1,8 +1,8 @@
-# Chrome Web Store listing — Bilingual Translate v1.1.4
+# Chrome Web Store listing — Bilingual Translate v1.1.5
 
 Copy-paste-ready text for the Chrome Web Store developer dashboard. Every
 factual claim below (permissions, providers, default provider, keyboard
-shortcuts, OCR behavior, features) was checked against the current v1.1.4
+shortcuts, OCR behavior, features) was checked against the current v1.1.5
 source — see "Sources checked" at the bottom for the exact files.
 
 ---
@@ -27,21 +27,13 @@ Translate any page in place — in translation-only or bilingual mode. On-device
 selectable: German (`de`), Spanish (`es`), French (`fr`), Japanese (`ja`),
 Chinese — Simplified (`zh_CN`).
 
-**Homepage URL:** `<PENDING — enable GitHub Pages on main /docs, verify base URL>/`
-**Support URL:** same as Homepage URL (the landing page links to GitHub Issues
-for support)
-**Privacy policy URL:** `<PENDING — enable GitHub Pages on main /docs, verify base URL>/privacy.html`
+**Homepage URL:** `https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/`
+**Support URL:** `https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/issues`
+**Privacy policy URL:** `https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/privacy.html`
 
-> **Single remaining field before submission:** `docs/index.html`,
-> `docs/privacy.html`, `docs/PRIVACY.md`, and `docs/.nojekyll` are all in place
-> in the repository. Once `main` is pushed to
-> `github.com/timurabi3/bilingual-translate` and **Settings → Pages** is enabled
-> for `main` / `/docs`, the expected live base URL is
-> `https://timurabi3.github.io/bilingual-translate/` (with the privacy policy
-> served cleanly as static HTML at
-> `https://timurabi3.github.io/bilingual-translate/privacy.html` thanks to
-> `docs/.nojekyll`). Load both URLs in a browser to confirm HTTP 200 and paste
-> that verified base URL into the fields above before submitting.
+> **Hosted via GitHub Pages (`main` / `/docs`):** `docs/index.html`,
+> `docs/privacy.html`, `docs/PRIVACY.md`, and `docs/.nojekyll` are published from
+> `github.com/timurabi3/bilingual-translate-ai-chrome-extension`.
 
 ### Detailed description
 
@@ -245,7 +237,7 @@ downloaded, or evaluated as remote code at runtime.
 
 *Sources checked while writing this listing: `AITranslate/extension/manifest.json`
 (permissions array, host_permissions, commands `translate-page` &
-`read-image-region`, CSP, version `1.1.4`);
+`read-image-region`, CSP, version `1.1.5`);
 `AITranslate/extension/src/offscreen/offscreen.js` (on-device Translator API and
 local Tesseract.js + PaddleOCR OCR in the offscreen document);
 `AITranslate/extension/src/presets.js` (all 15 provider presets, names, order,
@@ -260,6 +252,6 @@ endpoints); `AITranslate/extension/src/common/languageCatalog.generated.js`
 `AITranslate/extension/src/ocr/paddleEngine.js` (local bundled WASM/ONNX OCR,
 SHA-256 verification, zero network);
 `AITranslate/extension/_locales/en/messages.json` and `_locales/*` (6 bundled
-locales); `AITranslate/extension/package.json` (`1.1.4`); `LICENSE` (MIT);
+locales); `AITranslate/extension/package.json` (`1.1.5`); `LICENSE` (MIT);
 `docs/PRIVACY.md`, `docs/privacy.html`, `docs/index.html`, and `docs/.nojekyll`;
-`git remote -v` (`origin` = `github.com/timurabi3/bilingual-translate`).*
+`git remote -v` (`origin` = `github.com/timurabi3/bilingual-translate-ai-chrome-extension`).*

@@ -55,7 +55,8 @@ body {
   border: 1px solid var(--line); border-radius: 9px;
   font-size: 15px; line-height: 1; transition: color .15s, transform .15s;
 }
-.swap:hover { color: var(--text); transform: rotate(180deg); }
+.swap:hover:not(:disabled) { color: var(--text); transform: rotate(180deg); }
+.swap:disabled { opacity: .4; cursor: default; }
 
 .service { display: flex; align-items: center; gap: 11px; padding: 11px 12px; }
 .service-icon { font-size: 17px; opacity: .85; }

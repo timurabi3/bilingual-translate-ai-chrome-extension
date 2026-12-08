@@ -55,7 +55,7 @@ describe("Chrome Web Store compliance & package gate", () => {
     expect(chromeManifest.manifest_version).toBe(3);
     expect(chromeManifest.version).toBe(pkg.version);
     expect(chromeManifest.minimum_chrome_version).toBe("119");
-    expect(chromeManifest.homepage_url).toBe("https://github.com/timurabi3/bilingual-translate");
+    expect(chromeManifest.homepage_url).toBe("https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/");
     expect(chromeManifest.content_security_policy?.extension_pages).toBe(
       "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
     );
