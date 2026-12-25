@@ -75,6 +75,16 @@ Most page translators either replace your entire tab with a stripped proxy page,
 
 ## Try It / Install in 60 Seconds
 
+### One-line download & unpack
+
+Downloads the latest prebuilt release ZIP and unpacks it to `~/Downloads/bilingual-translate`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/timurabi3/bilingual-translate-ai-chrome-extension/main/install.sh | bash
+```
+
+Then open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/Downloads/bilingual-translate`.
+
 - **Live interactive preview & docs:** [timurabi3.github.io/bilingual-translate-ai-chrome-extension](https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/#demo)
 - **Chrome Web Store:** `v1.1.5` package (`AITranslate/extension/dist/bilingual-translate-1.1.5.zip`) is validated and submission-ready ([store listing & justifications](docs/store/listing.md)).
 
