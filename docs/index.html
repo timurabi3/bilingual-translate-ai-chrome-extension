@@ -338,6 +338,38 @@
     padding: 2px 5px;
     border-radius: 5px;
   }
+  .install-oneliner {
+    max-width: 880px;
+    margin: 0 auto 22px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .install-oneliner code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: nowrap;
+    flex: 1 1 320px;
+  }
+  .install-oneliner button {
+    border: none;
+    cursor: pointer;
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, var(--indigo), var(--violet));
+    flex-shrink: 0;
+  }
 
   section { padding: 64px 0; }
   section.tight { padding: 48px 0; }
@@ -757,12 +789,16 @@
 <section id="install">
   <div class="wrap">
     <h2>Install in 60 seconds</h2>
-    <p class="section-sub">Download the prebuilt v1.1.5 package from GitHub Releases or build from source — works immediately on Chrome 119+.</p>
+    <p class="section-sub">Download &amp; unpack with one terminal command, grab the prebuilt v1.1.5 ZIP from GitHub Releases, or build from source — works immediately on Chrome 119+.</p>
+    <div class="install-oneliner">
+      <code id="oneliner-cmd">curl -fsSL https://raw.githubusercontent.com/timurabi3/bilingual-translate-ai-chrome-extension/main/install.sh | bash</code>
+      <button type="button" id="copy-oneliner-btn">Copy One-Liner</button>
+    </div>
     <div class="install-steps">
       <div class="install-step">
         <span class="step-n">1</span>
         <h3>Download &amp; unzip</h3>
-        <p>Grab <code>bilingual-translate-1.1.5.zip</code> from <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest">GitHub Releases</a> and unzip it (or run <code>npm run build:chrome</code> in <code>AITranslate/extension</code>).</p>
+        <p>Run the one-liner above (unpacks to <code>~/Downloads/bilingual-translate</code>) or grab <code>bilingual-translate-1.1.5.zip</code> from <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest">GitHub Releases</a>.</p>
       </div>
       <div class="install-step">
         <span class="step-n">2</span>
@@ -938,6 +974,21 @@
   });
 
   renderDemo();
+
+  const copyBtn = document.getElementById("copy-oneliner-btn");
+  const cmdEl = document.getElementById("oneliner-cmd");
+  if (copyBtn && cmdEl) {
+    copyBtn.addEventListener("click", async () => {
+      const orig = copyBtn.textContent;
+      try {
+        await navigator.clipboard.writeText(cmdEl.textContent.trim());
+        copyBtn.textContent = "Copied!";
+      } catch {
+        copyBtn.textContent = "Select & Copy";
+      }
+      setTimeout(() => { copyBtn.textContent = orig; }, 1600);
+    });
+  }
 })();
 </script>
 
