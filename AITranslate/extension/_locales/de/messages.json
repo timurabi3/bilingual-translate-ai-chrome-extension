@@ -40,6 +40,10 @@
   "settingsSaveFailed": { "message": "Die Einstellungen konnten nicht gespeichert werden." },
   "settingsRetry": { "message": "Erneut versuchen" },
   "settingsImportConfig": { "message": "Konfiguration importieren" },
+  "settingsBackupPrivacy": { "message": "Die Sicherung enthält Anbieter-URLs und Website-Einstellungen. Bewahren Sie die Datei vertraulich auf." },
+  "settingsReplaceKeys": { "message": "Dieser Import entfernt oder ersetzt gespeicherte API-Schlüssel oder ändert deren Anbieter. Aktuelle Einstellungen ersetzen?" },
+  "settingsCancelledImport": { "message": "Import abgebrochen. Ihre Einstellungen bleiben unverändert." },
+  "settingsFileReadError": { "message": "Diese Datei konnte nicht gelesen werden." },
   "settingsIncludeKeys": { "message": "API-Schlüssel einschließen" },
   "settingsSelectProvider": { "message": "Wählen Sie einen Anbieter aus, um seine Einstellungen zu bearbeiten." },
 

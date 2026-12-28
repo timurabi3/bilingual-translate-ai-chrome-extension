@@ -40,6 +40,10 @@
   "settingsSaveFailed": { "message": "Impossible d’enregistrer vos paramètres." },
   "settingsRetry": { "message": "Réessayer" },
   "settingsImportConfig": { "message": "Importer la configuration" },
+  "settingsBackupPrivacy": { "message": "La sauvegarde contient les URL des fournisseurs et les préférences des sites. Gardez ce fichier privé." },
+  "settingsReplaceKeys": { "message": "Cet import supprimera ou remplacera des clés API enregistrées ou modifiera leurs fournisseurs. Remplacer les paramètres actuels ?" },
+  "settingsCancelledImport": { "message": "Import annulé. Vos paramètres restent inchangés." },
+  "settingsFileReadError": { "message": "Impossible de lire ce fichier." },
   "settingsIncludeKeys": { "message": "inclure les clés API" },
   "settingsSelectProvider": { "message": "Sélectionnez un fournisseur pour modifier ses paramètres." },
 

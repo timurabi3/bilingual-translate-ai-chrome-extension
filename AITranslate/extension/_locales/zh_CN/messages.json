@@ -40,6 +40,10 @@
   "settingsSaveFailed": { "message": "无法保存设置。" },
   "settingsRetry": { "message": "重试" },
   "settingsImportConfig": { "message": "导入配置" },
+  "settingsBackupPrivacy": { "message": "备份包含服务商网址和网站偏好设置，请妥善保管文件。" },
+  "settingsReplaceKeys": { "message": "导入会移除或替换已保存的 API 密钥，或更改其服务商。是否替换当前设置？" },
+  "settingsCancelledImport": { "message": "已取消导入，设置未更改。" },
+  "settingsFileReadError": { "message": "无法读取此文件。" },
   "settingsIncludeKeys": { "message": "包含 API 密钥" },
   "settingsSelectProvider": { "message": "请选择一个服务商以编辑其设置。" },
 

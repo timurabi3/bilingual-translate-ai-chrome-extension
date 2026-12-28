@@ -40,6 +40,10 @@
   "settingsSaveFailed": { "message": "Could not save your settings." },
   "settingsRetry": { "message": "Retry" },
   "settingsImportConfig": { "message": "Import config" },
+  "settingsBackupPrivacy": { "message": "Backups include provider URLs and site preferences. Keep the file private." },
+  "settingsReplaceKeys": { "message": "This import will remove or replace saved API keys or change their providers. Replace your current settings?" },
+  "settingsCancelledImport": { "message": "Import cancelled. Your settings are unchanged." },
+  "settingsFileReadError": { "message": "Unable to read this file." },
   "settingsIncludeKeys": { "message": "include API keys" },
   "settingsSelectProvider": { "message": "Select a provider to edit its settings." },
 

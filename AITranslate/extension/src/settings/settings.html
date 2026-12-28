@@ -34,8 +34,9 @@
             <span data-i18n="settingsImportConfig">Import config</span>
             <input type="file" id="import-config" accept=".json,application/json" />
           </label>
-          <label class="keys-include"><input type="checkbox" id="export-keys" checked /> <span data-i18n="settingsIncludeKeys">include API keys</span></label>
+          <label class="keys-include"><input type="checkbox" id="export-keys" autocomplete="off" /> <span data-i18n="settingsIncludeKeys">include API keys</span></label>
         </div>
+        <p class="import-status" data-i18n="settingsBackupPrivacy">Backups include provider URLs and site preferences. Keep the file private.</p>
         <p id="import-status" role="status" class="import-status" hidden></p>
       </div>
       <div class="detail" id="detail" tabindex="-1" role="region"><p class="empty" data-i18n="settingsSelectProvider">Select a provider to edit its settings.</p></div>

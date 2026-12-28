@@ -475,13 +475,14 @@ document.getElementById("add-custom").onclick = async () => {
   renderEditor();
 };
 
-// Export the full config as JSON. Keys are included by default, tick the
-// checkbox off to share a config without them.
+// Each export excludes API keys unless the user opts in for that file.
 document.getElementById("export-config").onclick = () => {
   const data = JSON.parse(JSON.stringify(settings));
-  if (!document.getElementById("export-keys").checked) {
+  const includeKeys = document.getElementById("export-keys");
+  if (!includeKeys.checked) {
     data.providers = data.providers.map(({ apiKey, ...rest }) => ({ ...rest, apiKey: "" }));
   }
+  includeKeys.checked = false;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -498,28 +499,97 @@ function setImportStatus(message, isError = false) {
   elStatus.hidden = !message;
 }
 
-// Import a previously exported config. Replaces the provider list; languages,
-// default provider and auto-translate domains are taken over too.
+// Validate the full backup before saving. Older exports may omit coverage
+// options. In that case keep the user's current coverage choices.
+function importCandidate(contents) {
+  let imported;
+  try {
+    imported = JSON.parse(contents);
+  } catch {
+    // SyntaxError messages can include a fragment of the imported file.
+    throw new Error("invalid JSON file");
+  }
+  if (!Array.isArray(imported?.providers) || !imported.providers.length) {
+    throw new Error("no providers array found");
+  }
+
+  const isText = (value) => typeof value === "string" && value.trim().length > 0;
+  const isList = (value) => Array.isArray(value) && value.every(isText);
+  const ids = new Set();
+  for (const p of imported.providers) {
+    if (!isText(p?.id) || !isText(p.name) || !ADAPTER_TYPES.some((a) => a.value === p.adapter)) {
+      throw new Error("invalid provider or unsupported adapter");
+    }
+    for (const field of ["apiUrl", "apiKey", "model", "variant"]) {
+      if (field in p && typeof p[field] !== "string") throw new Error("invalid provider " + field);
+    }
+    if ("enabled" in p && typeof p.enabled !== "boolean") throw new Error("invalid provider state");
+    if (ids.has(p.id)) throw new Error("duplicate provider ID");
+    ids.add(p.id);
+  }
+
+  const candidate = { ...settings, providers: imported.providers };
+  if ("defaultProviderId" in imported) {
+    if (!ids.has(imported.defaultProviderId)) throw new Error("default provider not found");
+    candidate.defaultProviderId = imported.defaultProviderId;
+  } else if (!ids.has(candidate.defaultProviderId)) {
+    const first = imported.providers.find((p) => p.enabled) || imported.providers[0];
+    candidate.defaultProviderId = first.id;
+  }
+
+  const checks = {
+    sourceLang: isText,
+    targetLang: isText,
+    displayMode: (value) => ["translation", "bilingual", "original"].includes(value),
+    autoTranslateDomains: isList,
+    fallbackProviderIds: isList,
+    translateAttributes: (value) => isList(value)
+      && value.every((name) => ATTRIBUTE_OPTIONS.some(([attribute]) => name === attribute)),
+    translateSvgText: (value) => typeof value === "boolean",
+  };
+  candidate.fallbackProviderIds = [];
+  for (const [field, valid] of Object.entries(checks)) {
+    if (!(field in imported)) continue;
+    if (!valid(imported[field])) throw new Error("invalid " + field);
+    candidate[field] = imported[field];
+  }
+  return candidate;
+}
+
+function replacesKeys(providers) {
+  const next = new Map(providers.map(p => [p.id, p]));
+  return settings.providers.some(p => {
+    if (!p.apiKey) return false;
+    const target = next.get(p.id);
+    return !target || ["apiKey", "adapter", "apiUrl", "variant"].some(field => target[field] !== p[field]);
+  });
+}
+
+let importing = false;
 document.getElementById("import-config").onchange = async (e) => {
   const file = e.target.files && e.target.files[0];
-  if (!file) return;
+  if (!file || importing || !settings) return;
+  const form = document.querySelector("main");
+  const retry = document.getElementById("retry-save");
+  const restoreFocus = document.activeElement === e.target;
+  importing = true;
+  form.setAttribute("inert", "");
+  retry.disabled = true;
   try {
-    const imported = JSON.parse(await file.text());
-    if (!imported || !Array.isArray(imported.providers) || imported.providers.length === 0) {
-      throw new Error("no providers array found");
+    let source;
+    try {
+      source = await file.text();
+    } catch {
+      throw new Error(browser.i18n.getMessage("settingsFileReadError") || "Unable to read this file.");
     }
-    for (const p of imported.providers) {
-      if (!p.id || !p.name || !p.adapter) throw new Error("malformed provider entry");
+    const candidate = importCandidate(source);
+    if (replacesKeys(candidate.providers) && !window.confirm(
+      browser.i18n.getMessage("settingsReplaceKeys") ||
+      "This import will remove or replace saved API keys or change their providers. Replace your current settings?"
+    )) {
+      setImportStatus(browser.i18n.getMessage("settingsCancelledImport") || "Import cancelled. Your settings are unchanged.");
+      return;
     }
-    const candidate = { ...settings, providers: imported.providers };
-    if (imported.defaultProviderId) candidate.defaultProviderId = imported.defaultProviderId;
-    if (imported.targetLang) candidate.targetLang = imported.targetLang;
-    if (imported.sourceLang) candidate.sourceLang = imported.sourceLang;
-    if (imported.displayMode) candidate.displayMode = imported.displayMode;
-    if (Array.isArray(imported.autoTranslateDomains)) candidate.autoTranslateDomains = imported.autoTranslateDomains;
-    candidate.fallbackProviderIds = Array.isArray(imported.fallbackProviderIds)
-      ? imported.fallbackProviderIds
-      : [];
     const result = await persist(candidate);
     if (!result.ok) throw new Error(browser.i18n.getMessage("settingsSaveFailed") || "Save failed");
     settings = result.settings;
@@ -528,8 +598,13 @@ document.getElementById("import-config").onchange = async (e) => {
     setImportStatus("Configuration imported.");
   } catch (err) {
     setImportStatus(`Import failed: ${err.message}`, true);
+  } finally {
+    importing = false;
+    form.removeAttribute("inert");
+    retry.disabled = false;
+    e.target.value = "";
+    if (restoreFocus) e.target.focus();
   }
-  e.target.value = "";
 };
 
 // settings.js has no init() function — this IIFE is the file's real entry

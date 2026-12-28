@@ -40,6 +40,10 @@
   "settingsSaveFailed": { "message": "No se pudo guardar la configuración." },
   "settingsRetry": { "message": "Reintentar" },
   "settingsImportConfig": { "message": "Importar configuración" },
+  "settingsBackupPrivacy": { "message": "La copia incluye direcciones de proveedores y preferencias de sitios. Guarda el archivo en privado." },
+  "settingsReplaceKeys": { "message": "Esta importación eliminará o sustituirá claves de API guardadas o cambiará sus proveedores. ¿Quieres reemplazar la configuración actual?" },
+  "settingsCancelledImport": { "message": "Importación cancelada. La configuración no ha cambiado." },
+  "settingsFileReadError": { "message": "No se pudo leer este archivo." },
   "settingsIncludeKeys": { "message": "incluir claves de API" },
   "settingsSelectProvider": { "message": "Selecciona un proveedor para editar su configuración." },
 

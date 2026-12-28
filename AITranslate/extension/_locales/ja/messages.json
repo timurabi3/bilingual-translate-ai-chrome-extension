@@ -40,6 +40,10 @@
   "settingsSaveFailed": { "message": "設定を保存できませんでした。" },
   "settingsRetry": { "message": "再試行" },
   "settingsImportConfig": { "message": "設定をインポート" },
+  "settingsBackupPrivacy": { "message": "バックアップにはプロバイダーの URL とサイト設定が含まれます。ファイルは非公開で保管してください。" },
+  "settingsReplaceKeys": { "message": "保存済みの API キーが削除または置換されるか、プロバイダーが変更されます。現在の設定を上書きしますか？" },
+  "settingsCancelledImport": { "message": "インポートをキャンセルしました。設定は変更されていません。" },
+  "settingsFileReadError": { "message": "ファイルを読み込めませんでした。" },
   "settingsIncludeKeys": { "message": "API キーを含める" },
   "settingsSelectProvider": { "message": "プロバイダーを選択すると、その設定を編集できます。" },
 
