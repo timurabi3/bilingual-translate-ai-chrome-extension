@@ -37,6 +37,8 @@
   "settingsAddCustom": { "message": "+ 自定义" },
   "settingsPresetsHeader": { "message": "从预设中添加" },
   "settingsExportConfig": { "message": "导出配置" },
+  "settingsSaveFailed": { "message": "无法保存设置。" },
+  "settingsRetry": { "message": "重试" },
   "settingsImportConfig": { "message": "导入配置" },
   "settingsIncludeKeys": { "message": "包含 API 密钥" },
   "settingsSelectProvider": { "message": "请选择一个服务商以编辑其设置。" },

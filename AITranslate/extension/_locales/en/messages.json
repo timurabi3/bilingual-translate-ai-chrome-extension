@@ -37,6 +37,8 @@
   "settingsAddCustom": { "message": "+ Custom" },
   "settingsPresetsHeader": { "message": "Add from presets" },
   "settingsExportConfig": { "message": "Export config" },
+  "settingsSaveFailed": { "message": "Could not save your settings." },
+  "settingsRetry": { "message": "Retry" },
   "settingsImportConfig": { "message": "Import config" },
   "settingsIncludeKeys": { "message": "include API keys" },
   "settingsSelectProvider": { "message": "Select a provider to edit its settings." },

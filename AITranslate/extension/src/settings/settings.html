@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title data-i18n="settingsTitle">Settings</title><link rel="stylesheet" href="settings.css"></head>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title data-i18n="settingsTitle">Settings</title><link rel="stylesheet" href="settings.css"></head>
 <body>
   <div class="layout">
     <aside>
@@ -11,12 +11,12 @@
           <span class="free-pill" data-i18n="settingsFreePill">Free · Open source · No Pro</span>
         </div>
       </div>
-      <nav><a class="active"><span class="dot"></span><span data-i18n="settingsNavTranslation">Translation services</span></a></nav>
+      <nav><a class="active" href="#providers"><span class="dot"></span><span data-i18n="settingsNavTranslation">Translation services</span></a></nav>
       <p class="aside-note" data-i18n="settingsAsideNote">Bring your own API key for any provider — or use the free default. No account, no upgrade, no gating.</p>
     </aside>
 
     <main>
-      <div class="list">
+      <div class="list" id="providers" tabindex="-1">
         <div class="list-header">
           <h2 data-i18n="settingsProviders">Providers</h2>
           <button id="add-custom" class="ghost" data-i18n="settingsAddCustom">+ Custom</button>
@@ -30,14 +30,20 @@
         <ul id="coverage-list" class="coverage-options"></ul>
         <div class="io-row">
           <button id="export-config" class="ghost" data-i18n="settingsExportConfig">Export config</button>
-          <label class="ghost file-btn" for="import-config" data-i18n="settingsImportConfig">Import config</label>
-          <input type="file" id="import-config" accept=".json,application/json" hidden />
+          <label class="ghost file-btn">
+            <span data-i18n="settingsImportConfig">Import config</span>
+            <input type="file" id="import-config" accept=".json,application/json" />
+          </label>
           <label class="keys-include"><input type="checkbox" id="export-keys" checked /> <span data-i18n="settingsIncludeKeys">include API keys</span></label>
         </div>
-        <p id="import-status" class="import-status" hidden></p>
+        <p id="import-status" role="status" class="import-status" hidden></p>
       </div>
-      <div class="detail" id="detail"><p class="empty" data-i18n="settingsSelectProvider">Select a provider to edit its settings.</p></div>
+      <div class="detail" id="detail" tabindex="-1" role="region"><p class="empty" data-i18n="settingsSelectProvider">Select a provider to edit its settings.</p></div>
     </main>
+  </div>
+  <div id="save-status" role="alert" hidden>
+    <span data-i18n="settingsSaveFailed">Could not save your settings.</span>
+    <button id="retry-save" class="ghost" data-i18n="settingsRetry">Retry</button>
   </div>
   <script type="module" src="settings.js"></script>
 </body>

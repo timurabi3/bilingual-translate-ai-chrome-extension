@@ -37,6 +37,8 @@
   "settingsAddCustom": { "message": "+ Personalizado" },
   "settingsPresetsHeader": { "message": "Añadir desde plantillas predefinidas" },
   "settingsExportConfig": { "message": "Exportar configuración" },
+  "settingsSaveFailed": { "message": "No se pudo guardar la configuración." },
+  "settingsRetry": { "message": "Reintentar" },
   "settingsImportConfig": { "message": "Importar configuración" },
   "settingsIncludeKeys": { "message": "incluir claves de API" },
   "settingsSelectProvider": { "message": "Selecciona un proveedor para editar su configuración." },

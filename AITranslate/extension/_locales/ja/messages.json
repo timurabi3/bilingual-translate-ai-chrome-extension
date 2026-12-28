@@ -37,6 +37,8 @@
   "settingsAddCustom": { "message": "+ カスタム" },
   "settingsPresetsHeader": { "message": "プリセットから追加" },
   "settingsExportConfig": { "message": "設定をエクスポート" },
+  "settingsSaveFailed": { "message": "設定を保存できませんでした。" },
+  "settingsRetry": { "message": "再試行" },
   "settingsImportConfig": { "message": "設定をインポート" },
   "settingsIncludeKeys": { "message": "API キーを含める" },
   "settingsSelectProvider": { "message": "プロバイダーを選択すると、その設定を編集できます。" },

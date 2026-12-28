@@ -37,6 +37,8 @@
   "settingsAddCustom": { "message": "+ Personnalisé" },
   "settingsPresetsHeader": { "message": "Ajouter depuis les préréglages" },
   "settingsExportConfig": { "message": "Exporter la configuration" },
+  "settingsSaveFailed": { "message": "Impossible d’enregistrer vos paramètres." },
+  "settingsRetry": { "message": "Réessayer" },
   "settingsImportConfig": { "message": "Importer la configuration" },
   "settingsIncludeKeys": { "message": "inclure les clés API" },
   "settingsSelectProvider": { "message": "Sélectionnez un fournisseur pour modifier ses paramètres." },

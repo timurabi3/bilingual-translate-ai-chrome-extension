@@ -78,15 +78,25 @@ async function load() {
 // Before this, rapid typing fired saves out of order and an older snapshot
 // could overwrite the newer one — edits silently got lost.
 let saveChain = Promise.resolve();
-function persist() {
-  saveChain = saveChain.then(() =>
-    browser.runtime.sendMessage({
-      type: MSG.SAVE_SETTINGS,
-      payload: JSON.parse(JSON.stringify(settings)),
-    })
-  );
+function persist(candidate = settings) {
+  const snapshot = JSON.parse(JSON.stringify(candidate));
+  saveChain = saveChain.then(async () => {
+    const status = document.getElementById("save-status");
+    try {
+      const result = await browser.runtime.sendMessage({ type: MSG.SAVE_SETTINGS, payload: snapshot });
+      if (!result?.ok || !result.settings) throw new Error("Save failed");
+      status.hidden = true;
+      return result;
+    } catch {
+      // Keep the draft and the queue usable. Failed imports are reported separately.
+      if (candidate === settings) status.hidden = false;
+      return { ok: false };
+    }
+  });
   return saveChain;
 }
+
+document.getElementById("retry-save").onclick = () => persist();
 
 function uid() {
   return "p_" + Math.random().toString(36).slice(2, 9);
@@ -95,6 +105,7 @@ function uid() {
 // Replace [data-i18n] text with the localised message; the inline English
 // text stays as the fallback if a key is ever missing.
 function localise() {
+  document.documentElement.lang = browser.i18n.getUILanguage?.() || "en";
   for (const node of document.querySelectorAll("[data-i18n]")) {
     const msg = browser.i18n.getMessage(node.dataset.i18n);
     if (msg) node.textContent = msg;
@@ -159,10 +170,12 @@ function renderList() {
   const ul = document.getElementById("provider-list");
   clear(ul);
   for (const p of settings.providers) {
-    const name = text("span", p.name, { className: "name" });
+    const name = text("button", p.name, { className: "name", type: "button" });
+    name.setAttribute("aria-controls", "detail");
+    name.setAttribute("aria-pressed", String(p.id === selectedId));
     name.onclick = () => {
       selectedId = p.id;
-      render();
+      renderEditor();
     };
 
     const badges = el("span", { className: "badges" });
@@ -235,7 +248,7 @@ function renderList() {
       settings.providers.push(clone);
       selectedId = clone.id;
       await persist();
-      render();
+      renderEditor();
     };
     presetUl.appendChild(el("li", {}, btn));
   }
@@ -300,12 +313,16 @@ function renderDetail() {
   const host = document.getElementById("detail");
   clear(host);
   const p = settings.providers.find((x) => x.id === selectedId);
+  host.setAttribute("aria-label", p?.name || browser.i18n.getMessage("settingsProviders") || "Providers");
   if (!p) {
     const msg = browser.i18n.getMessage("settingsSelectProvider") || "Select a provider to edit its settings.";
     host.appendChild(text("p", msg, { className: "empty" }));
     return;
   }
 
+  host.appendChild(text("a", browser.i18n.getMessage("settingsProviders") || "Providers", {
+    className: "back-to-list", href: "#providers",
+  }));
   host.appendChild(
     field("Name", p.name, (v) => {
       p.name = v;
@@ -429,6 +446,13 @@ function renderDetail() {
   host.appendChild(actions);
 }
 
+function renderEditor() {
+  render();
+  const host = document.getElementById("detail");
+  host.focus({ preventScroll: true });
+  host.scrollIntoView?.({ block: "nearest" });
+}
+
 function render() {
   renderList();
   renderDetail();
@@ -448,7 +472,7 @@ document.getElementById("add-custom").onclick = async () => {
   settings.providers.push(custom);
   selectedId = custom.id;
   await persist();
-  render();
+  renderEditor();
 };
 
 // Export the full config as JSON. Keys are included by default, tick the
@@ -487,17 +511,19 @@ document.getElementById("import-config").onchange = async (e) => {
     for (const p of imported.providers) {
       if (!p.id || !p.name || !p.adapter) throw new Error("malformed provider entry");
     }
-    settings.providers = imported.providers;
-    if (imported.defaultProviderId) settings.defaultProviderId = imported.defaultProviderId;
-    if (imported.targetLang) settings.targetLang = imported.targetLang;
-    if (imported.sourceLang) settings.sourceLang = imported.sourceLang;
-    if (imported.displayMode) settings.displayMode = imported.displayMode;
-    if (Array.isArray(imported.autoTranslateDomains)) settings.autoTranslateDomains = imported.autoTranslateDomains;
-    settings.fallbackProviderIds = Array.isArray(imported.fallbackProviderIds)
+    const candidate = { ...settings, providers: imported.providers };
+    if (imported.defaultProviderId) candidate.defaultProviderId = imported.defaultProviderId;
+    if (imported.targetLang) candidate.targetLang = imported.targetLang;
+    if (imported.sourceLang) candidate.sourceLang = imported.sourceLang;
+    if (imported.displayMode) candidate.displayMode = imported.displayMode;
+    if (Array.isArray(imported.autoTranslateDomains)) candidate.autoTranslateDomains = imported.autoTranslateDomains;
+    candidate.fallbackProviderIds = Array.isArray(imported.fallbackProviderIds)
       ? imported.fallbackProviderIds
       : [];
+    const result = await persist(candidate);
+    if (!result.ok) throw new Error(browser.i18n.getMessage("settingsSaveFailed") || "Save failed");
+    settings = result.settings;
     selectedId = null;
-    settings = (await persist()).settings;
     render();
     setImportStatus("Configuration imported.");
   } catch (err) {
