@@ -27,6 +27,7 @@ function selectStoredLang(sel, value) {
 
 async function getSettings() {
   const res = await browser.runtime.sendMessage({ type: MSG.GET_SETTINGS });
+  if (!res?.settings || res.ok === false) throw new Error("Missing settings");
   return res.settings;
 }
 
@@ -149,7 +150,20 @@ async function refreshPackState(sourceLang, targetLang, currentSettings) {
 }
 
 async function init() {
-  const contextPromise = loadPopupContext({ getSettings, activeTab });
+  const controls = document.querySelectorAll("select, #auto-site, #swap, #translate, #read-region, .modes button");
+  const lockControls = (locked) => {
+    for (const control of controls) control.disabled = locked;
+  };
+  lockControls(true);
+  document.getElementById("open-settings").onclick = async (e) => {
+    e.preventDefault();
+    try {
+      await browser.runtime.openOptionsPage();
+    } catch {
+      status("Could not open Settings. Try again from the extension menu.");
+    }
+  };
+  const contextPromise = loadPopupContext({ getSettings, activeTab: () => activeTab().catch(() => null) });
   localise();
   // Read from the manifest so this can't drift from the shipped version again
   // (it already had, silently, before this fix — manifest and footer disagreed).
@@ -158,8 +172,6 @@ async function init() {
   const targetSel = document.getElementById("target");
   const swapBtn = document.getElementById("swap");
   const provSel = document.getElementById("provider");
-  fillLangs(sourceSel, false);
-  fillLangs(targetSel, true);
 
   const syncSwapState = () => {
     swapBtn.disabled = !canSwapLanguages(sourceSel.value);
@@ -178,9 +190,10 @@ async function init() {
 
   const { settings: s, tab } = await contextPromise;
   let currentSettings = s;
+  fillLangs(sourceSel, false);
+  fillLangs(targetSel, true);
   selectStoredLang(sourceSel, s.sourceLang);
   selectStoredLang(targetSel, s.targetLang);
-  syncSwapState();
   for (const p of s.providers.filter((p) => p.enabled)) {
     const o = document.createElement("option");
     o.value = p.id;
@@ -224,24 +237,42 @@ async function init() {
   });
 
   async function persist(extra) {
-    const response = await browser.runtime.sendMessage({
-      type: MSG.SAVE_SETTINGS,
-      payload: {
-        sourceLang: sourceSel.value,
-        targetLang: targetSel.value,
-        defaultProviderId: provSel.value,
-        ...extra,
-      },
-    });
-    currentSettings = response.settings;
-    return currentSettings;
+    const focused = document.activeElement;
+    lockControls(true);
+    try {
+      const response = await browser.runtime.sendMessage({
+        type: MSG.SAVE_SETTINGS,
+        payload: {
+          sourceLang: sourceSel.value,
+          targetLang: targetSel.value,
+          defaultProviderId: provSel.value,
+          ...extra,
+        },
+      });
+      if (!response?.settings || response.ok === false) throw new Error("Save rejected");
+      currentSettings = response.settings;
+      status("");
+      return true;
+    } catch {
+      selectStoredLang(sourceSel, currentSettings.sourceLang);
+      selectStoredLang(targetSel, currentSettings.targetLang);
+      provSel.value = currentSettings.defaultProviderId;
+      setActiveMode(currentSettings.displayMode || "translation");
+      autoBox.checked = siteEnabled();
+      status("Could not save your changes. Previous settings restored. Try again.");
+      return false;
+    } finally {
+      enableControls();
+      if (document.activeElement === document.body && focused !== document.body) focused?.focus();
+    }
   }
 
   // "Always translate this site" — hosts saved in settings, matched with
   // subdomains on load by the content script.
   const host = (() => {
     try {
-      return new URL(tab?.url || "").hostname;
+      const url = new URL(tab?.url || "");
+      return ["http:", "https:"].includes(url.protocol) ? url.hostname : "";
     } catch {
       return "";
     }
@@ -249,8 +280,14 @@ async function init() {
   const autoBox = document.getElementById("auto-site");
   const autoRow = document.getElementById("auto-row");
   if (!host) autoRow.classList.add("disabled");
-  autoBox.disabled = !host;
-  autoBox.checked = !!host && (s.autoTranslateDomains || []).some((d) => siteMatches(host, d));
+  const siteEnabled = () => !!host && (currentSettings.autoTranslateDomains || []).some((d) => siteMatches(host, d));
+  autoBox.checked = siteEnabled();
+  function enableControls() {
+    lockControls(false);
+    syncSwapState();
+    autoBox.disabled = !host;
+  }
+  enableControls();
   autoBox.onchange = async () => {
     const site = siteDomain(host);
     const domains = (currentSettings.autoTranslateDomains || []).filter((d) => !siteMatches(host, d));
@@ -270,7 +307,7 @@ async function init() {
   };
 
   document.getElementById("translate").onclick = async () => {
-    await persist();
+    if (!await persist()) return;
     try {
       await sendToActiveTab({
         type: MSG.TRIGGER_TRANSLATE,
@@ -287,7 +324,7 @@ async function init() {
   };
 
   document.getElementById("read-region").onclick = async () => {
-    await persist();
+    if (!await persist()) return;
     try {
       await sendToActiveTab({
         type: MSG.START_REGION_OCR,
@@ -306,7 +343,7 @@ async function init() {
   document.querySelectorAll(".modes button").forEach((btn) => {
     btn.onclick = async () => {
       setActiveMode(btn.dataset.mode);
-      await persist({ displayMode: btn.dataset.mode });
+      if (!await persist({ displayMode: btn.dataset.mode })) return;
       try {
         await sendToActiveTab({ type: MSG.SET_DISPLAY_MODE, payload: { mode: btn.dataset.mode } });
         status("");
@@ -315,11 +352,6 @@ async function init() {
       }
     };
   });
-
-  document.getElementById("open-settings").onclick = (e) => {
-    e.preventDefault();
-    browser.runtime.openOptionsPage();
-  };
 
   const queuePackRefresh = () => deferTask(
     () => refreshPackState(sourceSel.value, targetSel.value, currentSettings),
@@ -342,4 +374,9 @@ function setActiveMode(mode) {
   });
 }
 
-init();
+init().catch(() => {
+  document.body.classList.add("load-failed");
+  for (const select of document.querySelectorAll("select")) select.replaceChildren(new Option("Unavailable", ""));
+  setActiveMode(null);
+  status("Could not load preferences. Open Settings or reopen the popup to retry.");
+});

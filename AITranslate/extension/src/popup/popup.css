@@ -130,6 +130,10 @@ body {
 #pack-msg { margin: 0 0 6px; }
 #pack progress { width: 100%; margin-top: 6px; }
 
+/* Unavailable settings leave the status and the Settings link usable. */
+.load-failed :is(.card, .translate, .read-region, .modes) { opacity: .58; }
+button:disabled, select:disabled { cursor: default; }
+
 /* Inline error/status line */
 .status { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #ff9d9d; }
 
