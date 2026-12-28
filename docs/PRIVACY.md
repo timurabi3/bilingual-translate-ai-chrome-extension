@@ -1,21 +1,21 @@
 # Privacy Policy — Bilingual Translate
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-12-28_
 
-Bilingual Translate has no servers, no accounts, and no analytics. It does not
-collect, store, transmit, or sell any personal data, and it contains no
-telemetry of any kind.
+Bilingual Translate needs no account and includes no analytics. The default translator works locally. Your provider and fallback settings determine whether text is shared with another service.
 
 ## What is stored, and where
 
 All settings — your chosen languages, display mode, provider list, API keys,
 fallback preferences, and auto-translate site list — are stored in your
 browser's local extension storage (`chrome.storage.local`), on your own device.
-This storage is **not** synced through your Google account or to any other
-device, and it is never uploaded anywhere by this extension.
+The extension does not sync these settings through your Google account.
 
-API keys you enter are sent **only** to the provider endpoint you configured
-them for, and only as part of a translation request you initiated.
+The extension sends a configured API key to the provider endpoint when you use that provider. Check the endpoint before adding your key.
+
+## Settings backups
+
+Settings files include provider URLs and your auto-translate site list. Exports omit API keys by default. You can include them for one export. Any keys you include are saved in plain text. Review the file before sharing it, including any credentials in custom URLs. The extension asks before an import can replace saved keys or change their providers.
 
 ## Where your text goes
 

@@ -174,8 +174,11 @@
     <p>Bilingual Translate needs no account and includes no analytics. The default translator works locally. Your provider and fallback settings determine whether text is shared with another service.</p>
 
     <h2>What is stored, and where</h2>
-    <p>All settings — your chosen languages, display mode, provider list, API keys, fallback preferences, and auto-translate site list — are stored in your browser's local extension storage (<code>chrome.storage.local</code>), on your own device. This storage is <strong>not</strong> synced through your Google account or to any other device, and it is never uploaded anywhere by this extension.</p>
+    <p>All settings — your chosen languages, display mode, provider list, API keys, fallback preferences, and auto-translate site list — are stored in your browser's local extension storage (<code>chrome.storage.local</code>), on your own device. The extension does not sync these settings through your Google account.</p>
     <p>The extension sends a configured API key to the provider endpoint when you use that provider. Check the endpoint before adding your key.</p>
+
+    <h2>Settings backups</h2>
+    <p>Settings files include provider URLs and your auto-translate site list. Exports omit API keys by default. You can include them for one export. Any keys you include are saved in plain text. Review the file before sharing it, including any credentials in custom URLs. The extension asks before an import can replace saved keys or change their providers.</p>
 
     <h2>Where your text goes</h2>
     <p>When you translate a page, select text, or translate text recognized locally from an image, that text is sent to whichever translation provider you currently have selected (and any fallback provider you explicitly enabled). Where it goes depends entirely on your configuration:</p>

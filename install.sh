@@ -4,8 +4,8 @@ set -euo pipefail
 EXT_NAME="Bilingual Translate"
 REPO="timurabi3/bilingual-translate-ai-chrome-extension"
 DEST="${INSTALL_DIR:-$HOME/Downloads/bilingual-translate}"
-FALLBACK_URL="https://github.com/${REPO}/releases/download/v1.1.6/bilingual-translate-1.1.6.zip"
-FALLBACK_SHA256="dcaaf57941899408e7de2c2d6244329e9842ac937808d4357305dae3da8a17c2"
+FALLBACK_URL="https://github.com/${REPO}/releases/download/v1.1.7/bilingual-translate-1.1.7.zip"
+FALLBACK_SHA256="bf1388f9451f26bcc175766f893d3f1de794e1a61c73930da723872fb56f809e"
 
 # Never delete a caller-supplied path. Build beside the final folder so that a
 # failed download, unpack or validation leaves the existing install alone.
