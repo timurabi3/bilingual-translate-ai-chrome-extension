@@ -1,8 +1,8 @@
-# Chrome Web Store listing — Bilingual Translate v1.1.5
+# Chrome Web Store listing — Bilingual Translate v1.1.6
 
 Copy-paste-ready text for the Chrome Web Store developer dashboard. Every
 factual claim below (permissions, providers, default provider, keyboard
-shortcuts, OCR behavior, features) was checked against the current v1.1.5
+shortcuts, OCR behavior, features) was checked against the current v1.1.6
 source — see "Sources checked" at the bottom for the exact files.
 
 ---
@@ -237,7 +237,7 @@ downloaded, or evaluated as remote code at runtime.
 
 *Sources checked while writing this listing: `AITranslate/extension/manifest.json`
 (permissions array, host_permissions, commands `translate-page` &
-`read-image-region`, CSP, version `1.1.5`);
+`read-image-region`, CSP, version `1.1.6`);
 `AITranslate/extension/src/offscreen/offscreen.js` (on-device Translator API and
 local Tesseract.js + PaddleOCR OCR in the offscreen document);
 `AITranslate/extension/src/presets.js` (all 15 provider presets, names, order,
@@ -252,6 +252,6 @@ endpoints); `AITranslate/extension/src/common/languageCatalog.generated.js`
 `AITranslate/extension/src/ocr/paddleEngine.js` (local bundled WASM/ONNX OCR,
 SHA-256 verification, zero network);
 `AITranslate/extension/_locales/en/messages.json` and `_locales/*` (6 bundled
-locales); `AITranslate/extension/package.json` (`1.1.5`); `LICENSE` (MIT);
+locales); `AITranslate/extension/package.json` (`1.1.6`); `LICENSE` (MIT);
 `docs/PRIVACY.md`, `docs/privacy.html`, `docs/index.html`, and `docs/.nojekyll`;
 `git remote -v` (`origin` = `github.com/timurabi3/bilingual-translate-ai-chrome-extension`).*

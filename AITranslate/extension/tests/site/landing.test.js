@@ -58,7 +58,12 @@ describe("install and privacy guidance", () => {
     const { get } = demo();
     expect(get(".cta-note").textContent).toContain("Chrome 119+");
     expect(get(".cta-note").textContent).toContain("Chrome 138+");
-    expect(get(".btn-github").href).toMatch(/\/releases\/download\/v1\.1\.5\/bilingual-translate-1\.1\.5\.zip$/);
+    const url = "https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/download/v1.1.6/bilingual-translate-1.1.6.zip";
+    expect(get(".btn-github").href).toBe(url);
+    const doc = get("body").ownerDocument;
+    const downloads = [...doc.querySelectorAll('a[href$=".zip"]')];
+    expect(downloads.map(link => link.href)).toEqual([url, url]);
+    expect(doc.querySelector(".pill").textContent).toContain("v1.1.6");
     expect(get("#privacy").textContent).toMatch(/remote fallback/);
   });
 });
