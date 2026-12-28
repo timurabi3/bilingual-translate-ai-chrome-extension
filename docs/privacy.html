@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy — Bilingual Translate</title>
 <meta name="description" content="Privacy Policy for Bilingual Translate — no servers, no accounts, no analytics, on-device translation and local WASM/ONNX OCR by default.">
+<link rel="canonical" href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/privacy.html">
+<meta property="og:url" content="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/privacy.html">
 <meta name="theme-color" content="#4338CA">
 <style>
   :root {
@@ -33,6 +35,12 @@
     }
   }
   * { box-sizing: border-box; }
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .wordmark:focus-visible { outline-color: var(--text); }
+  .nav .wrap, .nav-links { flex-wrap: wrap; }
+  .nav-links a, .wordmark { display: inline-flex; align-items: center; min-height: 32px; }
+  .nav .wrap { padding-block: 10px; }
+  body { overflow-wrap: anywhere; }
   body {
     margin: 0;
     font-family: var(--font);
@@ -76,10 +84,10 @@
     font-weight: 700;
     font-size: 15px;
     text-decoration: none;
-    background: linear-gradient(120deg, var(--indigo), var(--violet));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--indigo);
+  }
+  @media (prefers-color-scheme: dark) {
+    .wordmark { color: #b7bffe; }
   }
   .nav-links { display: flex; gap: 18px; }
   .nav-links a {
@@ -136,10 +144,18 @@
   }
   footer a { color: var(--muted); text-decoration: none; font-weight: 600; }
   footer a:hover { color: var(--text); }
+  @media (max-width: 560px) {
+    .nav { position: static; }
+    .wrap { padding-inline: 18px; }
+    .nav .wrap { gap: 2px; padding-block: 8px; }
+    .nav-links { flex-wrap: wrap; width: 100%; gap: 0 12px; justify-content: space-between; }
+    .nav-links a { min-height: 40px; }
+    main { padding-block: 28px 48px; }
+  }
 </style>
 </head>
 <body>
-<div class="nav">
+<header class="nav">
   <div class="wrap">
     <a class="wordmark" href="./">Bilingual Translate</a>
     <nav class="nav-links">
@@ -148,23 +164,23 @@
       <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/issues">Support</a>
     </nav>
   </div>
-</div>
+</header>
 
 <main>
   <div class="wrap">
     <h1>Privacy Policy — Bilingual Translate</h1>
-    <p class="updated">Last updated: 2026-11-27</p>
+    <p class="updated">Updated 28 December 2026</p>
 
-    <p>Bilingual Translate has no servers, no accounts, and no analytics. It does not collect, store, transmit, or sell any personal data, and it contains no telemetry of any kind.</p>
+    <p>Bilingual Translate needs no account and includes no analytics. The default translator works locally. Your provider and fallback settings determine whether text is shared with another service.</p>
 
     <h2>What is stored, and where</h2>
     <p>All settings — your chosen languages, display mode, provider list, API keys, fallback preferences, and auto-translate site list — are stored in your browser's local extension storage (<code>chrome.storage.local</code>), on your own device. This storage is <strong>not</strong> synced through your Google account or to any other device, and it is never uploaded anywhere by this extension.</p>
-    <p>API keys you enter are sent <strong>only</strong> to the provider endpoint you configured them for, and only as part of a translation request you initiated.</p>
+    <p>The extension sends a configured API key to the provider endpoint when you use that provider. Check the endpoint before adding your key.</p>
 
     <h2>Where your text goes</h2>
     <p>When you translate a page, select text, or translate text recognized locally from an image, that text is sent to whichever translation provider you currently have selected (and any fallback provider you explicitly enabled). Where it goes depends entirely on your configuration:</p>
 
-    <div class="table-wrap">
+    <div class="table-wrap" role="region" tabindex="0" aria-label="Data sent to each translation provider">
       <table>
         <thead>
           <tr>
@@ -237,7 +253,7 @@
       </table>
     </div>
 
-    <p>There is no relay or intermediary server: every network request goes directly from your browser to the API URL configured for the provider you picked. The extension itself does not see, log, proxy, or retain any of this text.</p>
+    <p>The browser contacts the chosen translation endpoint directly. The extension keeps a limited cache of source text and translations in memory to avoid repeating requests. A site you enable for automatic translation can trigger requests when you visit it. Online providers apply their own data retention policies.</p>
 
     <h2>Local on-device OCR and image processing</h2>
     <p>Bilingual Translate includes optional, user-initiated optical character recognition (OCR) for translating text inside images, canvases, manually selected regions (<code>Alt+Shift+A</code> / <code>⌥⇧A</code>), and noisy CAPTCHA instruction prompts (read-only).</p>
@@ -257,13 +273,13 @@
     <p>It requests nothing else — no <code>tabs</code>, <code>history</code>, <code>cookies</code>, <code>webRequest</code>, <code>scripting</code>, or <code>activeTab</code> permission. All executable code, WASM runtimes, and OCR models ship inside the extension package; no remote code is ever fetched or executed.</p>
 
     <h2>Children</h2>
-    <p>This extension is not directed at children and collects no data from anyone.</p>
+    <p>This extension is not directed at children.</p>
 
     <h2>Changes</h2>
     <p>Material changes will be reflected here with an updated date, and in the extension's changelog.</p>
 
     <h2>Contact</h2>
-    <p>Open an issue: <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/issues">https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/issues</a></p>
+    <p><a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/issues">Open a public issue on GitHub</a>. Leave out private text, account details and API keys.</p>
   </div>
 </main>
 
