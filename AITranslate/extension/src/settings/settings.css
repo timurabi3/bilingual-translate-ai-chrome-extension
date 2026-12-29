@@ -91,9 +91,11 @@ ul { list-style: none; padding: 0; margin: 8px 0; }
   font-size: 13px;
 }
 #auto-list li:empty::after { content: "None yet — tick \"Always translate this site\" in the popup."; color: var(--muted); font-size: 12px; padding: 4px 0; display: block; }
-#auto-list .name { flex: 1; }
+#auto-list .name { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+#auto-list .inactive { display: block; margin-top: 4px; color: #f0c992; font-size: 12px; line-height: 1.4; }
 #auto-list button {
-  background: transparent; border: none; color: var(--muted);
+  flex: 0 0 32px; min-height: 32px;
+  background: transparent; border: none; color: #c3c4d2;
   cursor: pointer; font-size: 13px; padding: 2px 4px;
 }
 #auto-list button:hover { color: #ff7a78; }

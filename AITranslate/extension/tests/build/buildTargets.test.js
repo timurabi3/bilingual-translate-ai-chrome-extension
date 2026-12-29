@@ -141,3 +141,67 @@ describe("chrome build target (dist/chrome)", () => {
     expect(fs.existsSync(path.join(OUT, "_locales", "en", "messages.json"))).toBe(true);
   });
 });
+
+describe.each(["chrome", "safari"])("document settings in the %s worker", (target) => {
+  const scheme = target === "chrome" ? "chrome-extension:" : "safari-web-extension:";
+  const root = scheme + "//fixture/";
+  const capture = {};
+  const access = [];
+  let writes = 0;
+  beforeAll(async () => {
+    await buildTarget(target, { logLevel: "silent" });
+    const api = createExtensionApiMock(capture);
+    api.runtime.getURL = (p) => root + p;
+    api.storage.local.get = async () => ({ settings: {
+      settingsSchemaVersion: 2,
+      sourceLang: "en", targetLang: "ja", displayMode: "bilingual",
+      translateAttributes: ["title"], translateSvgText: false,
+      providers: [{ id: "local", adapter: "on-device", enabled: true },
+        { id: "test", apiKey: "fixture-only", enabled: true }],
+      autoTranslateDomains: ["alpha.github.io", "pages.dev"],
+    } });
+    api.storage.local.set = async () => { writes++; };
+    if (target === "chrome") api.storage.local.setAccessLevel = async (value) => { access.push(value); };
+    const source = fs.readFileSync(path.join(EXT_ROOT, "dist", target, "background/worker.js"), "utf8");
+    vm.runInNewContext(source, { URL, browser: api, console });
+  }, 60000);
+
+  it("limits direct storage access where the browser supports it", () => {
+    expect(access).toEqual(target === "chrome" ? [{ accessLevel: "TRUSTED_CONTEXTS" }] : []);
+  });
+
+  it.each(["popup/popup.html", "settings/settings.html", "onboarding/welcome.html"])(
+    "keeps %s functional in the extension", async (page) => {
+      const result = await capture.onMessage({ type: "GET_SETTINGS" }, { url: root + page + "?source=test#form" });
+      expect(result.settings.providers[1].apiKey).toBe("fixture-only");
+      expect(result.settings.autoTranslateDomains).toEqual(["alpha.github.io", "pages.dev"]);
+    }
+  );
+
+  it.each([
+    ["https://shop.alpha.github.io/cart", true],
+    ["http://alpha.github.io/", true],
+    ["https://beta.github.io/", false],
+    ["https://beta.pages.dev/", false],
+    ["about:blank", false],
+    ["file://alpha.github.io/test", false],
+    [undefined, false],
+  ])("returns only display settings and a frame-specific decision to %s", async (url, approved) => {
+    const sender = { url, tab: { url: "https://alpha.github.io/" } };
+    const result = await capture.onMessage({ type: "GET_SETTINGS", url: sender.tab.url }, sender);
+    expect(result).toEqual({ ok: true, settings: {
+      sourceLang: "en", targetLang: "ja", displayMode: "bilingual",
+      translateAttributes: ["title"], translateSvgText: false, autoTranslate: approved,
+    } });
+  });
+
+  it("rejects preference changes or provider tests from a document", async () => {
+    const before = writes;
+    for (const type of ["SAVE_SETTINGS", "TEST_PROVIDER"]) {
+      const result = await capture.onMessage({ type, payload: {} }, { url: "https://alpha.github.io/" });
+      expect(result.ok).toBe(false);
+      expect(result.settings).toBeUndefined();
+    }
+    expect(writes).toBe(before);
+  });
+});

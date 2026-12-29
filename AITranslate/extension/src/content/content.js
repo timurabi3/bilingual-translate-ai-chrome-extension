@@ -13,7 +13,6 @@ import { createOcrOverlay } from "./ocrOverlay.js";
 import { createCoveragePanel } from "./coveragePanel.js";
 import { createUnitStore } from "./unitStore.js";
 import { MSG } from "../common/messages.js";
-import { siteMatches } from "../common/domains.js";
 import { resolveSourceLang } from "../common/langs.js";
 
 const BATCH = 20;
@@ -499,7 +498,7 @@ browser.runtime.onMessage.addListener(async (msg) => {
       currentDisplayMode = settings.displayMode;
       unitStore.setMode(currentDisplayMode);
     }
-    if (!settings?.autoTranslateDomains?.some((domain) => siteMatches(location.hostname, domain))) return;
+    if (settings?.autoTranslate !== true) return;
     await translatePage({
       sourceLang: settings.sourceLang,
       targetLang: settings.targetLang,

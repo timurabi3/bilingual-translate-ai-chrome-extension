@@ -1,5 +1,6 @@
 import { PRESETS } from "../presets.js";
 import { MSG } from "../common/messages.js";
+import { siteDomain } from "../common/domains.js";
 import { el, text, clear } from "../common/dom.js";
 
 // Human labels for the adapter dropdown. The value stays the internal adapter
@@ -256,14 +257,25 @@ function renderList() {
   // Auto-translate domains: added via the popup checkbox, removed here.
   const autoUl = document.getElementById("auto-list");
   clear(autoUl);
-  for (const d of settings.autoTranslateDomains || []) {
-    const btn = text("button", "✕", { title: "Stop auto-translating this site" });
+  const rules = settings.autoTranslateDomains;
+  for (const d of Array.isArray(rules) ? rules : []) {
+    const site = siteDomain(d);
+    const label = site || String(d ?? "");
+    const name = el("span", { className: "name" }, text("bdi", label, { dir: "ltr" }));
+    if (!site) {
+      const hint = browser.i18n.getMessage("settingsSiteInactive") ||
+        "Inactive. Open the specific site and enable it in the popup.";
+      name.appendChild(text("span", hint, { className: "inactive" }));
+    }
+    const remove = browser.i18n.getMessage("settingsRemoveSite") || "Remove site";
+    const btn = text("button", "✕", { title: remove, type: "button" });
+    btn.setAttribute("aria-label", remove + " " + label);
     btn.onclick = async () => {
       settings.autoTranslateDomains = (settings.autoTranslateDomains || []).filter((x) => x !== d);
       await persist();
       renderList();
     };
-    autoUl.appendChild(el("li", {}, text("span", d, { className: "name" }), btn));
+    autoUl.appendChild(el("li", {}, name, btn));
   }
 
   renderCoverageOptions();

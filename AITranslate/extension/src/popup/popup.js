@@ -1,6 +1,6 @@
 import { LANGS } from "../common/langs.js";
 import { MSG } from "../common/messages.js";
-import { siteDomain, siteMatches } from "../common/domains.js";
+import { hostnameMatches, siteDomain } from "../common/domains.js";
 import { resolveProviderLanguagePair } from "../common/providerLanguages.js";
 import { PRESETS } from "../presets.js";
 import { canSwapLanguages, deferTask, loadPopupContext, resolveShortcutLabels } from "./popupInit.js";
@@ -267,8 +267,7 @@ async function init() {
     }
   }
 
-  // "Always translate this site" — hosts saved in settings, matched with
-  // subdomains on load by the content script.
+  // Show the exact scope that will be saved. Shared suffixes cannot be approved.
   const host = (() => {
     try {
       const url = new URL(tab?.url || "");
@@ -279,19 +278,25 @@ async function init() {
   })();
   const autoBox = document.getElementById("auto-site");
   const autoRow = document.getElementById("auto-row");
-  if (!host) autoRow.classList.add("disabled");
-  const siteEnabled = () => !!host && (currentSettings.autoTranslateDomains || []).some((d) => siteMatches(host, d));
+  const site = siteDomain(host);
+  if (!site) autoRow.classList.add("disabled");
+  const scope = document.getElementById("auto-domain");
+  if (site) scope.textContent = site;
+  else if (host) scope.textContent = browser.i18n.getMessage("popupSiteUnavailable") ||
+    "Open an individual site to turn this on.";
+  const siteEnabled = () => hostnameMatches(host, currentSettings.autoTranslateDomains);
   autoBox.checked = siteEnabled();
   function enableControls() {
     lockControls(false);
     syncSwapState();
-    autoBox.disabled = !host;
+    autoBox.disabled = !site;
   }
   enableControls();
   autoBox.onchange = async () => {
-    const site = siteDomain(host);
-    const domains = (currentSettings.autoTranslateDomains || []).filter((d) => !siteMatches(host, d));
-    if (autoBox.checked && site) domains.push(site);
+    if (!site) return;
+    const saved = currentSettings.autoTranslateDomains;
+    const domains = Array.isArray(saved) ? saved.filter((d) => siteDomain(d) !== site) : [];
+    if (autoBox.checked) domains.push(site);
     await persist({ autoTranslateDomains: domains });
   };
 

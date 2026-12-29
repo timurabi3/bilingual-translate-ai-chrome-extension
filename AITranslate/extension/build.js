@@ -214,6 +214,12 @@ export async function buildTarget(target = "chrome", options = {}) {
     }
   }
 
+  // Include the licenses for the bundled, offline site-boundary data and parser.
+  const notices = ["tldts", "tldts-core"].map((name) =>
+    name + "\n" + fs.readFileSync(path.join(EXT_ROOT, "node_modules", name, "LICENSE"), "utf8")
+  );
+  fs.writeFileSync(path.join(outDir, "THIRD_PARTY_NOTICES.txt"), notices.join("\n"));
+
   // Copy icons (PNG only — the SVG source stays out of the bundle).
   const iconsDir = path.join(EXT_ROOT, "icons");
   fs.mkdirSync(path.join(outDir, "icons"), { recursive: true });

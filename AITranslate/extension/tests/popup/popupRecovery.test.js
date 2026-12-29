@@ -103,3 +103,24 @@ describe("popup recovery", () => {
     expect(byId("status").hidden).toBe(false);
   });
 });
+
+describe("site approval", () => {
+  it("shows and saves the same individual site on shared hosting", async () => {
+    const save = vi.fn(async settings => ({ ok: true, settings }));
+    await openPopup({ tab: "https://shop.alice.github.io/cart", save });
+    expect(byId("auto-row").textContent).toContain("alice.github.io");
+    byId("auto-site").click();
+    await tick();
+    expect(save).toHaveBeenCalledOnce();
+    expect(save.mock.calls[0][0].autoTranslateDomains).toEqual(["example.org", "alice.github.io"]);
+  });
+
+  it("does not offer broad approval for the hosting suffix itself", async () => {
+    const save = vi.fn();
+    await openPopup({ tab: "https://github.io/", save });
+    expect(byId("auto-site").disabled).toBe(true);
+    expect(byId("translate").disabled).toBe(false);
+    byId("auto-site").click();
+    expect(save).not.toHaveBeenCalled();
+  });
+});

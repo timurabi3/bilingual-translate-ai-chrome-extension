@@ -4,7 +4,14 @@ import { createDispatcher } from "./dispatch.js";
 import { aggregateCoverage, resolveTopFrameRect, sendToAllFrames } from "./frameMessaging.js";
 import { askOffscreen } from "./offscreenClient.js";
 import { createOcrService } from "./ocrService.js";
+import { hostnameMatches } from "../common/domains.js";
 import { MSG } from "../common/messages.js";
+
+// Only extension pages need direct access to provider credentials.
+if (browser.storage.local.setAccessLevel) {
+  browser.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
+    .catch(() => console.warn("Could not restrict direct extension storage access."));
+}
 
 const dispatcher = createDispatcher({ getAdapter, getSettings: loadSettings });
 
@@ -83,7 +90,31 @@ const frameTransport = {
   sendMessage: (tabId, message, options) => browser.tabs.sendMessage(tabId, message, options),
 };
 
+function isSettingsUI(sender) {
+  const page = sender?.url?.split(/[?#]/, 1)[0];
+  return ["popup/popup.html", "settings/settings.html", "onboarding/welcome.html"]
+    .some((path) => page === browser.runtime.getURL(path));
+}
+
+// Use the browser-provided frame address, never the top tab or message payload.
+// Keep the full site list, provider credentials and suffix parser out of frames.
+function documentSettings(settings, sender) {
+  let autoTranslate = false;
+  try {
+    const url = new URL(sender?.url);
+    autoTranslate = ["http:", "https:"].includes(url.protocol) &&
+      hostnameMatches(url.hostname, settings.autoTranslateDomains);
+  } catch {
+    // A missing or opaque frame URL never authorizes automatic translation.
+  }
+  const { sourceLang, targetLang, displayMode, translateAttributes, translateSvgText } = settings;
+  return { sourceLang, targetLang, displayMode, translateAttributes, translateSvgText, autoTranslate };
+}
+
 async function handleMessage(msg, sender) {
+  if ((msg.type === MSG.SAVE_SETTINGS || msg.type === MSG.TEST_PROVIDER) && !isSettingsUI(sender)) {
+    return { ok: false, error: "Open the extension to change settings or test a provider." };
+  }
   switch (msg.type) {
     case MSG.OCR_RECOGNIZE:
       try {
@@ -130,8 +161,10 @@ async function handleMessage(msg, sender) {
       const frames = await sendToAllFrames(tabId, { type: MSG.COVERAGE_GET }, frameTransport);
       return { ok: true, coverage: aggregateCoverage(frames) };
     }
-    case MSG.GET_SETTINGS:
-      return { ok: true, settings: await loadSettings() };
+    case MSG.GET_SETTINGS: {
+      const settings = await loadSettings();
+      return { ok: true, settings: isSettingsUI(sender) ? settings : documentSettings(settings, sender) };
+    }
     case MSG.SAVE_SETTINGS:
       return { ok: true, settings: await saveSettings(msg.payload) };
     case MSG.TEST_PROVIDER:
