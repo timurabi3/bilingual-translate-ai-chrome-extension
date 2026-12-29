@@ -4,8 +4,8 @@ set -euo pipefail
 EXT_NAME="Bilingual Translate"
 REPO="timurabi3/bilingual-translate-ai-chrome-extension"
 DEST="${INSTALL_DIR:-$HOME/Downloads/bilingual-translate}"
-FALLBACK_URL="https://github.com/${REPO}/releases/download/v1.1.8/bilingual-translate-1.1.8.zip"
-FALLBACK_SHA256="3f4d618b0a982b4545865bb5bfc617f47da3df97e57d3c59111cd0e1dfc78589"
+FALLBACK_URL="https://github.com/${REPO}/releases/download/v1.1.9/bilingual-translate-1.1.9.zip"
+FALLBACK_SHA256="620f709a2d4b8a96327fed67006f82a7c3f5d50aee06b6e862b7e63ff4c27912"
 
 # Never delete a caller-supplied path. Build beside the final folder so that a
 # failed download, unpack or validation leaves the existing install alone.
@@ -106,7 +106,10 @@ except (ValueError, KeyError, TypeError, AttributeError):
 fi
 
 echo "Downloading ${EXT_NAME}..."
-curl -q -fsSL --proto '=https' --max-time 180 "$URL" -o "$TMP/ext.zip"
+# Keep a slow transfer alive while it makes progress. Bound the connection,
+# a sustained stall and the whole transfer independently.
+curl -q -fsSL --proto '=https' --connect-timeout 20 \
+  --speed-limit 1024 --speed-time 60 --max-time 1800 "$URL" -o "$TMP/ext.zip"
 if command -v sha256sum >/dev/null 2>&1; then
   computed="$(sha256sum < "$TMP/ext.zip")"
 else

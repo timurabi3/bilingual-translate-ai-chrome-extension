@@ -169,13 +169,18 @@
 <main>
   <div class="wrap">
     <h1>Privacy Policy — Bilingual Translate</h1>
-    <p class="updated">Updated 28 December 2026</p>
+    <p class="updated">Updated 29 December 2026</p>
 
     <p>Bilingual Translate needs no account and includes no analytics. The default translator works locally. Your provider and fallback settings determine whether text is shared with another service.</p>
 
     <h2>What is stored, and where</h2>
     <p>All settings — your chosen languages, display mode, provider list, API keys, fallback preferences, and auto-translate site list — are stored in your browser's local extension storage (<code>chrome.storage.local</code>), on your own device. The extension does not sync these settings through your Google account.</p>
     <p>The extension sends a configured API key to the provider endpoint when you use that provider. Check the endpoint before adding your key.</p>
+
+    <h2>Automatic translation</h2>
+    <p>When you enable “Always translate this site”, the popup shows the address that will be saved. This can include subdomains. For example, approving <code>alpha.github.io</code> also covers <code>shop.alpha.github.io</code>. It leaves <code>beta.github.io</code> separate.</p>
+    <p>The extension checks each frame’s address locally against a bundled list of domain boundaries. It sends no address lookup to a service. A matching frame can trigger translation automatically, including requests to any online provider you chose. The frame receives its display options and translation decision. The worker keeps provider credentials and the list of approved sites out of those replies.</p>
+    <p>Older entries for a shared suffix such as <code>github.io</code> are inactive. You can remove them in Settings. To resume automatic translation, visit each specific site and enable it in the popup.</p>
 
     <h2>Settings backups</h2>
     <p>Settings files include provider URLs and your auto-translate site list. Exports omit API keys by default. You can include them for one export. Any keys you include are saved in plain text. Review the file before sharing it, including any credentials in custom URLs. The extension asks before an import can replace saved keys or change their providers.</p>

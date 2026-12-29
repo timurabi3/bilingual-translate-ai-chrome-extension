@@ -58,13 +58,15 @@ describe("install and privacy guidance", () => {
     const { get } = demo();
     expect(get(".cta-note").textContent).toContain("Chrome 119+");
     expect(get(".cta-note").textContent).toContain("Chrome 138+");
-    const url = "https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/download/v1.1.8/bilingual-translate-1.1.8.zip";
+    const url = "https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/download/v1.1.9/bilingual-translate-1.1.9.zip";
     expect(get(".btn-github").href).toBe(url);
     const doc = get("body").ownerDocument;
     const downloads = [...doc.querySelectorAll('a[href$=".zip"]')];
     expect(downloads.map(link => link.href)).toEqual([url, url]);
-    expect(doc.querySelector(".pill").textContent).toContain("v1.1.8");
+    expect(doc.querySelector(".pill").textContent).toContain("v1.1.9");
     expect(get("#privacy").textContent).toMatch(/remote fallback/);
+    expect(doc.body.textContent).toContain("alpha.github.io");
+    expect(get("#privacy").textContent).toContain("inactive");
   });
 });
 
@@ -74,7 +76,7 @@ describe("settings backups", () => {
     expect(get("#privacy").textContent).toMatch(/omit API keys by default/);
     const policy = readFileSync(new URL("../../../../docs/privacy.html", import.meta.url), "utf8");
     const text = new JSDOM(policy).window.document.body.textContent;
-    for (const phrase of ["provider URLs", "one export", "plain text", "site list", "replace saved keys"]) {
+    for (const phrase of ["provider URLs", "one export", "plain text", "site list", "replace saved keys", "beta.github.io", "inactive"]) {
       expect(text).toContain(phrase);
     }
   });

@@ -37,8 +37,16 @@ class InstallerTests(unittest.TestCase):
         self.stub("curl", r"""
 output=""
 url=""
+budget=0
+connect=0
+speed=0
+window=0
 while (( $# )); do
     case "$1" in
+      --max-time) budget="$2"; shift ;;
+      --connect-timeout) connect="$2"; shift ;;
+      --speed-limit) speed="$2"; shift ;;
+      --speed-time) window="$2"; shift ;;
       -o) output="$2"; shift ;;
       https://*) url="$1" ;;
     esac
@@ -50,6 +58,16 @@ if [[ "$url" == https://api.github.com/* ]]; then
     exit
 fi
 printf '%s\n' "$url" >> "$TEST_ROOT/urls"
+if [[ -n "${SLOW_TRANSFER:-}" ]]; then
+    # A slow download needs 600 seconds. A stalled connection needs a much
+    # shorter cutoff. Record the policy without sleeping in the test suite.
+    (( budget >= 600 && budget <= 3600 && connect > 0 && connect <= 30 )) || exit 28
+    (( speed >= 1 && speed <= 1024 && window >= 30 && window <= 90 )) || exit 28
+fi
+if [[ -n "${STALL:-}" ]]; then
+    printf 'partial' > "$output"
+    exit 28
+fi
 if [[ -n "${WAIT_FOR_TEST:-}" ]]; then
     touch "$TEST_ROOT/downloading"
     while [[ ! -e "$TEST_ROOT/release" ]]; do sleep 0.05; done
@@ -140,6 +158,21 @@ exec /usr/bin/unzip "$@"
         (self.dest / "original").touch()
         self.assertNotEqual(self.install(FAIL_AFTER_BACKUP="1").returncode, 0)
         self.assertTrue((self.dest / "original").exists())
+        self.assert_installs()
+
+    def test_slow_download_can_finish_without_allowing_indefinite_stalls(self):
+        result = self.install(SLOW_TRANSFER="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((self.dest / "manifest.json").read_text()), MANIFEST)
+
+    def test_partial_download_keeps_the_old_folder_and_releases_the_lock(self):
+        self.assert_installs()
+        (self.dest / "keep").touch()
+        (self.root / "unzipped").unlink()
+        result = self.install(STALL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "unzipped").exists())
+        self.assertTrue((self.dest / "keep").is_file())
         self.assert_installs()
 
     def test_hash_mismatch_fails_before_extraction(self):

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/"><img alt="Live Demo & Docs" src="https://img.shields.io/badge/demo%20%26%20docs-live-4338ca.svg?style=flat-square"></a>
-  <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest"><img alt="Release v1.1.8" src="https://img.shields.io/badge/release-v1.1.8-7c3aed.svg?style=flat-square"></a>
+  <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest"><img alt="Release v1.1.9" src="https://img.shields.io/badge/release-v1.1.9-7c3aed.svg?style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2dd4bf.svg?style=flat-square"></a>
   <img alt="Chrome MV3 + Safari" src="https://img.shields.io/badge/Manifest-V3-38bdf8.svg?style=flat-square&logo=googlechrome&logoColor=white">
   <img alt="269 unit & compliance tests" src="https://img.shields.io/badge/tests-269%20passing-22c55e.svg?style=flat-square">
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/#demo"><b>Try Interactive Demo</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest"><b>Download v1.1.8 (.zip)</b></a>
+  <a href="https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest"><b>Download v1.1.9 (.zip)</b></a>
   &nbsp;·&nbsp;
   <a href="https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/privacy.html"><b>Privacy Policy</b></a>
   &nbsp;·&nbsp;
@@ -37,14 +37,14 @@
 
 Most page translators either replace your entire tab with a stripped proxy page, charge a monthly "Pro" subscription for bilingual mode or LLM providers, or ship your browsing content to third-party servers.
 
-**Bilingual Translate** (`v1.1.8`) keeps everything simple and yours:
+**Bilingual Translate** (`v1.1.9`) keeps everything simple and yours:
 
 - **Works out of the box, 100% on-device**: Uses Chrome's built-in **Translator API** (`chrome.offscreen`) as the default provider — no signup, no API key, and your page text never leaves your computer.
 - **Full-page DOM coverage**: Translates paragraphs, nested iframes (`webNavigation`), open shadow roots (`world: "MAIN"` hook), semantic attributes (`alt`, `title`, `aria-label`, `placeholder`), SVG text, and dynamic SPAs / infinite-scroll feeds while preserving links and interactivity.
 - **Three view modes**: Switch instantly between **Translation-only** (default), **Bilingual** (stacked original + translation), and **Original-only** from the popup.
 - **Local on-device image & CAPTCHA OCR**: Translate Chinese and English text inside images, canvases, dragged screen regions (`Alt+Shift+A` / `⌥⇧A`), or noisy CAPTCHA instruction strips (read-only) using locally bundled **Tesseract.js** WASM and SHA-256-verified **PaddleOCR (`PP-OCRv6`)** ONNX Runtime Web. Image pixels never leave your machine.
 - **Instant selection tooltip**: Highlight any phrase on any page to translate just that selection without translating the whole tab.
-- **Always translate this site**: Tick once in the popup and that domain auto-translates on every future visit.
+- **Always translate this site**. Check the address shown under the switch. Saving `alpha.github.io` also covers `shop.alpha.github.io`. Another customer’s `beta.github.io` stays separate. Older entries for a shared domain such as `github.io` are inactive. Visit each site you want and enable it again. You can remove inactive entries in Settings.
 - **15 built-in presets + 194 languages**: Plug in your own API key (or local Ollama) across 6 adapter types, chain fallbacks, and import/export configs as JSON.
 - **Localized UI in 6 languages**: English, Deutsch, Español, Français, 日本語, 中文.
 
@@ -86,11 +86,11 @@ curl -fsSL https://raw.githubusercontent.com/timurabi3/bilingual-translate-ai-ch
 Then open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/Downloads/bilingual-translate`.
 
 - **Live interactive preview & docs:** [timurabi3.github.io/bilingual-translate-ai-chrome-extension](https://timurabi3.github.io/bilingual-translate-ai-chrome-extension/#demo)
-- **Chrome Web Store:** `v1.1.8` package (`AITranslate/extension/dist/bilingual-translate-1.1.8.zip`) passes the local package checks ([store listing & justifications](docs/store/listing.md)).
+- **Chrome Web Store:** `v1.1.9` package (`AITranslate/extension/dist/bilingual-translate-1.1.9.zip`) passes the local package checks ([store listing & justifications](docs/store/listing.md)).
 
 ### Option A — Install prebuilt Release ZIP (fastest)
 
-1. Download `bilingual-translate-1.1.8.zip` from the [Latest Release](https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest) and unzip it into a folder.
+1. Download `bilingual-translate-1.1.9.zip` from the [Latest Release](https://github.com/timurabi3/bilingual-translate-ai-chrome-extension/releases/latest) and unzip it into a folder.
 2. Open `chrome://extensions` in Chrome and toggle **Developer mode** (top right).
 3. Click **Load unpacked** and select the unzipped folder.
 4. Pick your languages in the welcome tab, optionally download Chrome's on-device language pack, and press `Alt+A` (`⌥A` on Mac) on any page.
@@ -164,7 +164,7 @@ cd AITranslate/extension
 npm install             # installs deps + preserves cached PaddleOCR ONNX model
 npm test                # 43 suites, 269 unit + CWS compliance tests (vitest)
 npm run build           # builds both dist/chrome/ and dist/safari/
-npm run package         # validates MV3/CSP/locales/assets → dist/bilingual-translate-1.1.8.zip
+npm run package         # validates MV3/CSP/locales/assets → dist/bilingual-translate-1.1.9.zip
 ```
 
 Safari builds (`dist/safari/`) use the same `src/` tree via `globalThis.browser ??= globalThis.chrome;` while stripping Chrome-only `offscreen` and `world: "MAIN"` manifest entries. Automated Chrome for Testing E2E checks live in `AITranslate/e2e/chrome-e2e.mjs` and `AITranslate/e2e/coverage-audit.mjs`.
